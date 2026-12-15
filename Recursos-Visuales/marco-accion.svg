@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="86" viewBox="0 0 320 86">
+<defs><linearGradient id="glass" x2="0" y2="1"><stop stop-color="#172638" stop-opacity=".96"/><stop offset="1" stop-color="#0a111c" stop-opacity=".98"/></linearGradient><linearGradient id="edge" x2="1" y2="1"><stop stop-color="#d3a66c"/><stop offset=".52" stop-color="#425766"/><stop offset="1" stop-color="#253643"/></linearGradient></defs>
+<path d="M22 1H298L319 22V64L298 85H22L1 64V22Z" fill="url(#glass)" stroke="url(#edge)" stroke-width="2"/>
+<path d="M7 39V25L25 7H65 M255 7h40l18 18v14 M7 47v14l18 18h40 M255 79h40l18-18v-14" fill="none" stroke="#d3a66c" opacity=".72"/>
+<path d="M134 1h16l10 6 10-6h16" fill="none" stroke="#d3a66c" stroke-width="2"/>
+</svg>

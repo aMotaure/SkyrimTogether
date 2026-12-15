@@ -1,0 +1,14 @@
+{
+  "background": "#0A121D",
+  "panel": "#142231",
+  "border": "#355167",
+  "text": "#EEF5F9",
+  "muted": "#A6BAC9",
+  "primary": "#A6E1F7",
+  "accent": "#D9A665",
+  "success": "#9BDBBB",
+  "warning": "#F2C577",
+  "error": "#FFAAA5",
+  "font_ui": "Segoe UI",
+  "font_display": "Georgia"
+}
