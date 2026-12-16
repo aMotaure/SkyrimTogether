@@ -33,14 +33,18 @@ def extract_assets_from_archive(
     for a in assets:
         entry_to_asset[a.archive_entry] = a
 
-    if ext == ".7z":
-        return _extract_7z(archive_path, entry_to_asset, staging_dir, progress_cb)
-    elif ext == ".zip":
-        return _extract_zip(archive_path, entry_to_asset, staging_dir, progress_cb)
-    elif ext == ".rar":
-        return _extract_rar(archive_path, entry_to_asset, staging_dir, progress_cb)
-    else:
-        return [], [(a, f"formato no soportado: {ext}") for a in assets]
+    try:
+        if ext == ".7z":
+            return _extract_7z(archive_path, entry_to_asset, staging_dir, progress_cb)
+        elif ext == ".zip":
+            return _extract_zip(archive_path, entry_to_asset, staging_dir, progress_cb)
+        elif ext == ".rar":
+            return _extract_rar(archive_path, entry_to_asset, staging_dir, progress_cb)
+        else:
+            return [], [(a, f"formato no soportado: {ext}") for a in assets]
+    except Exception as exc:
+        reason = f"archivo corrupto o incompleto ({type(exc).__name__}: {exc})"
+        return [], [(a, reason) for a in assets]
 
 
 def _extract_7z(
@@ -124,7 +128,11 @@ def _extract_zip(
             if not original:
                 errors.append((asset, "miembro no encontrado en ZIP"))
                 continue
-            data = zf.read(original)
+            try:
+                data = zf.read(original)
+            except Exception as exc:
+                errors.append((asset, f"error leyendo del ZIP: {exc}"))
+                continue
             actual_sha = sha256_bytes(data)
             if actual_sha.upper() != asset.sha256.upper():
                 errors.append((asset, f"hash no coincide"))
@@ -169,7 +177,11 @@ def _extract_rar(
             if not original:
                 errors.append((asset, "miembro no encontrado en RAR"))
                 continue
-            data = rf.read(original)
+            try:
+                data = rf.read(original)
+            except Exception as exc:
+                errors.append((asset, f"error leyendo del RAR: {exc}"))
+                continue
             actual_sha = sha256_bytes(data)
             if actual_sha.upper() != asset.sha256.upper():
                 errors.append((asset, f"hash no coincide"))
