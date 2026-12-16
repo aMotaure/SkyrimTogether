@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 LAUNCHER_VERSION = "1.0.0"
-GITHUB_REPO = "SpanishWorld/SkyrimTogether"
+GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 from PIL import Image, ImageTk, ImageDraw
 
@@ -1832,31 +1832,87 @@ class LauncherApp:
     # ---------------------------------------------------------
 
     def _check_update(self) -> None:
-        """Comprueba si hay una versión nueva en GitHub Releases."""
+        """Comprueba si hay una version nueva en GitHub Releases y la aplica."""
         def _do_check() -> None:
             try:
                 url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
                 req = urllib.request.Request(url, headers={"Accept": "application/vnd.github.v3+json"})
-                with urllib.request.urlopen(req, timeout=5) as resp:
+                with urllib.request.urlopen(req, timeout=10) as resp:
                     data = json.loads(resp.read())
                 tag = data.get("tag_name", "").lstrip("v")
-                if tag and tag != LAUNCHER_VERSION:
-                    self.root.after(0, self._show_update_available, tag, data.get("html_url", ""))
+                if not tag or tag == LAUNCHER_VERSION:
+                    return
+                exe_url = None
+                for asset in data.get("assets", []):
+                    name = asset.get("name", "").lower()
+                    if name.endswith(".exe"):
+                        exe_url = asset.get("browser_download_url")
+                        break
+                if exe_url:
+                    self.root.after(0, self._prompt_and_update, tag, exe_url)
+                else:
+                    self.root.after(0, self._show_update_label, tag, data.get("html_url", ""))
             except Exception:
                 pass
         threading.Thread(target=_do_check, daemon=True).start()
 
-    def _show_update_available(self, version: str, url: str) -> None:
-        update_lbl = tk.Label(
-            self.canvas, text=f"⬆ Actualización disponible: v{version}",
+    def _show_update_label(self, version: str, url: str) -> None:
+        lbl = tk.Label(
+            self.canvas, text=f"⬆ v{version} disponible (descarga manual)",
             font=(F_UI, 9, "bold"), fg=PAL["warning"], bg=PAL["bg"],
             cursor="hand2", padx=8,
         )
         self._update_win = self.canvas.create_window(
-            self.root.winfo_width() - 10, 10, anchor="ne", window=update_lbl,
+            self.root.winfo_width() - 10, 10, anchor="ne", window=lbl,
         )
         if url:
-            update_lbl.bind("<Button-1>", lambda _: self._open_url(url))
+            lbl.bind("<Button-1>", lambda _: self._open_url(url))
+
+    def _prompt_and_update(self, version: str, exe_url: str) -> None:
+        ok = messagebox.askyesno(
+            "Actualizacion disponible",
+            f"Hay una nueva version (v{version}).\n"
+            f"¿Descargar e instalar automaticamente?\n\n"
+            f"El launcher se reiniciara.",
+        )
+        if not ok:
+            return
+        threading.Thread(
+            target=self._download_and_replace, args=(exe_url,), daemon=True,
+        ).start()
+
+    def _download_and_replace(self, exe_url: str) -> None:
+        import subprocess, os, tempfile
+        try:
+            self.root.after(0, lambda: self.root.title("Descargando actualizacion..."))
+            current_exe = Path(sys.executable)
+            tmp_path = current_exe.with_suffix(".update.exe")
+            req = urllib.request.Request(exe_url)
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                with open(tmp_path, "wb") as f:
+                    while True:
+                        chunk = resp.read(1024 * 256)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+            bat = current_exe.with_suffix(".update.bat")
+            bat.write_text(
+                f'@echo off\r\n'
+                f'timeout /t 2 /nobreak >nul\r\n'
+                f'move /y "{tmp_path}" "{current_exe}"\r\n'
+                f'start "" "{current_exe}"\r\n'
+                f'del "%~f0"\r\n',
+                encoding="utf-8",
+            )
+            subprocess.Popen(
+                ["cmd", "/c", str(bat)],
+                creationflags=0x00000008,
+            )
+            self.root.after(0, self.root.destroy)
+        except Exception as e:
+            self.root.after(0, lambda: messagebox.showerror(
+                "Error", f"No se pudo actualizar:\n{e}",
+            ))
 
     # ---------------------------------------------------------
 
