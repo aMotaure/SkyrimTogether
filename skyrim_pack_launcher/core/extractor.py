@@ -68,26 +68,32 @@ def _extract_7z(
                 errors.append((a, "miembro no encontrado en archivo"))
             return ok, errors
 
-        extracted = sz.read(targets)
-        for name, bio in extracted.items():
-            norm = _normalize_member(name)
-            asset = entry_to_asset.get(norm)
-            if not asset:
-                continue
-            data = bio.read()
-            actual_sha = sha256_bytes(data)
-            if actual_sha.upper() != asset.sha256.upper():
-                errors.append((asset, f"hash no coincide: esperado {asset.sha256[:12]}…, obtenido {actual_sha[:12]}…"))
-                continue
-            valid, norm_path = validate_data_path(asset.data_path)
-            if not valid:
-                errors.append((asset, f"ruta no válida: {norm_path}"))
-                continue
-            dst = staging_dir / norm_path
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            with open(dst, "wb") as f:
-                f.write(data)
-            ok.append((asset, dst))
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            sz.extract(path=tmp, targets=targets)
+            for name in targets:
+                norm = _normalize_member(name)
+                asset = entry_to_asset.get(norm)
+                if not asset:
+                    continue
+                extracted_file = Path(tmp) / name
+                if not extracted_file.is_file():
+                    errors.append((asset, "no se pudo extraer"))
+                    continue
+                data = extracted_file.read_bytes()
+                actual_sha = sha256_bytes(data)
+                if actual_sha.upper() != asset.sha256.upper():
+                    errors.append((asset, f"hash no coincide: esperado {asset.sha256[:12]}…, obtenido {actual_sha[:12]}…"))
+                    continue
+                valid, norm_path = validate_data_path(asset.data_path)
+                if not valid:
+                    errors.append((asset, f"ruta no válida: {norm_path}"))
+                    continue
+                dst = staging_dir / norm_path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with open(dst, "wb") as f:
+                    f.write(data)
+                ok.append((asset, dst))
             done += 1
             if progress_cb:
                 progress_cb(done, len(entry_to_asset))
