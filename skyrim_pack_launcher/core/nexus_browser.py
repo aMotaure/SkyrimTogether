@@ -149,13 +149,13 @@ class NexusBrowser:
         try:
             self._status(f"Abriendo: {label}")
             self._driver.get(nexus_url)
-            time.sleep(3)
+            time.sleep(4)
 
             if not self._cookies_dismissed:
                 self._dismiss_cookies()
                 time.sleep(1)
                 self._driver.get(nexus_url)
-                time.sleep(4)
+                time.sleep(6)
 
             if not self._handle_login():
                 self._status(f"Sin login — descarga manual: {label}")
@@ -204,27 +204,42 @@ class NexusBrowser:
 
     def _click_slow_download(self) -> bool:
         js = """
-            function search(root) {
+            var found = [];
+            function collect(root) {
                 var els = root.querySelectorAll('a, button');
                 for (var i = 0; i < els.length; i++) {
                     var t = (els[i].innerText || els[i].textContent || '').trim().toLowerCase();
-                    if (t === 'slow download') { els[i].click(); return true; }
+                    if (t === 'slow download') found.push(els[i]);
                 }
-                var children = root.querySelectorAll('*');
-                for (var i = 0; i < children.length; i++) {
-                    if (children[i].shadowRoot && search(children[i].shadowRoot)) return true;
+                var ch = root.querySelectorAll('*');
+                for (var i = 0; i < ch.length; i++) {
+                    if (ch[i].shadowRoot) collect(ch[i].shadowRoot);
                 }
-                return false;
             }
-            if (search(document)) return true;
+            collect(document);
             var hosts = document.querySelectorAll('*');
             for (var i = 0; i < hosts.length; i++) {
-                if (hosts[i].shadowRoot && search(hosts[i].shadowRoot)) return true;
+                if (hosts[i].shadowRoot) collect(hosts[i].shadowRoot);
             }
-            return false;
+            for (var i = 0; i < found.length; i++) {
+                var el = found[i];
+                var r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) {
+                    el.scrollIntoView({block: 'center'});
+                    el.click();
+                    return 'clicked';
+                }
+            }
+            if (found.length > 0) {
+                found[0].scrollIntoView({block: 'center'});
+                found[0].click();
+                return 'clicked-hidden';
+            }
+            return 'not-found';
         """
-        for _ in range(10):
-            if self._driver.execute_script(js):
+        for attempt in range(15):
+            result = self._driver.execute_script(js)
+            if result and result.startswith("clicked"):
                 self._status("Click en Slow Download")
                 return True
             time.sleep(1.5)
