@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import sys
 import string
@@ -13,8 +14,18 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.1.0"
+LAUNCHER_VERSION = "1.2.0"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
+
+_LOG_DIR = Path.home() / ".skyrim_together_launcher"
+_LOG_DIR.mkdir(exist_ok=True)
+logging.basicConfig(
+    filename=str(_LOG_DIR / "launcher.log"),
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("launcher")
 
 from PIL import Image, ImageTk, ImageDraw
 
@@ -1099,24 +1110,20 @@ class LauncherApp:
             self._open_url(url)
 
     def _cmd_download_and_install(self) -> None:
-        try:
-            self._do_download_and_install()
-        except Exception as exc:
-            messagebox.showerror("Error", f"Error inesperado:\n{exc}", parent=self.root)
-
-    def _do_download_and_install(self) -> None:
-        if getattr(self, "_scanning_downloads", False):
-            self._scanning_downloads = False
+        log.info("MODS: boton DESCARGAR E INSTALAR pulsado")
+        if getattr(self, "_operation_running", False):
+            log.info("MODS: operacion ya en marcha, ignorando")
+            return
+        if getattr(self, "_download_queue", None) and self._download_queue.state.name == "DOWNLOADING":
+            self._download_queue.cancel()
+            self._restore_download_button()
+            self._reset_progress()
+            return
         if not self._check_ready():
             return
         selected = self._selected_sources()
         if not selected:
-            messagebox.showinfo("Instalar", "No hay mods seleccionados.", parent=self.root)
-            return
-        if getattr(self, "_download_queue", None) and self._download_queue.state.name == "DOWNLOADING":
-            self._download_queue.cancel()
-            self.btn_download_install.configure(text="  DESCARGAR E INSTALAR  ")
-            self._reset_progress()
+            self._toast("No hay mods seleccionados.")
             return
 
         keys = {(s.nexus_mod_id, s.nexus_file_id) for s in selected}
@@ -1126,8 +1133,12 @@ class LauncherApp:
             asset_count=len(assets), archive_count=len(selected),
         )
         self._current_selection = selection
-
+        self._operation_running = True
+        self.btn_download_install.configure(
+            state="disabled", disabledforeground=PAL["bg"], text="  VERIFICANDO…  "
+        )
         self._set_progress(0, 1, "Escaneando archivos existentes…")
+
         search_folders = []
         seen = set()
         for f in [self.downloads_path, self._pack_dir, Path.home() / "Downloads"]:
@@ -1136,34 +1147,23 @@ class LauncherApp:
                 seen.add(key)
                 search_folders.append(f)
 
-        self._scanning_downloads = True
-        self.btn_download_install.configure(
-            state="disabled", disabledforeground=PAL["bg"], text="  VERIFICANDO…  "
-        )
-
-        def show_progress(done, total):
-            self.btn_download_install.configure(text=f"  VERIFICANDO {done}/{total}  ")
-            self._set_progress(done, total, f"Verificando archivos {done}/{total}")
-
         def scan_and_queue():
-            checked = 0
-
-            def progress(_, count):
-                nonlocal checked
-                checked += 1
-                self.root.after(0, show_progress, checked, count * len(search_folders))
-
             try:
+                checked = 0
+                def progress(_, count):
+                    nonlocal checked
+                    checked += 1
+                    self.root.after(0, lambda c=checked, t=count * len(search_folders):
+                        self._set_progress(c, t, f"Verificando archivos {c}/{t}"))
                 found = scan_multiple_folders(search_folders, selection, progress_cb=progress)
+                self.root.after(0, self._finish_download_scan, selection, found)
             except Exception as error:
                 self.root.after(0, self._download_scan_failed, str(error))
-                return
-            self.root.after(0, self._finish_download_scan, selection, found)
 
         self._run_threaded(scan_and_queue)
 
     def _restore_download_button(self) -> None:
-        self._scanning_downloads = False
+        self._operation_running = False
         self.btn_download_install.configure(state="normal", text="  DESCARGAR E INSTALAR  ")
 
     def _finish_download_scan(self, selection, found) -> None:
@@ -1176,9 +1176,10 @@ class LauncherApp:
     def _download_scan_failed(self, error: str) -> None:
         self._restore_download_button()
         self._reset_progress()
-        messagebox.showerror("Descargas", error, parent=self.root)
+        self._toast(f"Error: {error}", 6000)
 
     def _start_download_queue(self, selection, found: dict) -> None:
+        log.info(f"MODS: scan completo, {len(found)} archivos encontrados")
         self.archives.update(found)
         selected = selection.sources
         missing = [
@@ -1293,11 +1294,9 @@ class LauncherApp:
         self._all_downloaded(selection, found)
 
     def _all_downloaded(self, selection, found: dict) -> None:
+        log.info(f"MODS: todos descargados, {len(found)} archivos, pidiendo confirmacion")
         if is_game_process_running():
-            messagebox.showwarning(
-                "Juego abierto",
-                "Cierra Skyrim y Together antes de instalar.",
-            )
+            self._toast("Cierra Skyrim y Together antes de instalar.", 5000)
             return
 
         selected = selection.sources
@@ -1408,6 +1407,12 @@ class LauncherApp:
             self.progress["value"] = 0
             self.lbl_progress.configure(text="")
         self.root.after(0, _do)
+
+    def _toast(self, msg: str, duration: int = 4000) -> None:
+        def _show():
+            self.lbl_progress.configure(text=msg, fg=PAL["warning"])
+            self.root.after(duration, lambda: self.lbl_progress.configure(text="", fg=PAL["muted"]))
+        self.root.after(0, _show)
 
     def _refresh_status(self) -> None:
         self._build_status_display()
@@ -1740,44 +1745,46 @@ class LauncherApp:
 
     def _do_install(self, selection=None, archives=None) -> None:
         manifest = self.manifest if selection is None else selection
-        sources = self.archives if archives is None else archives
-        self.root.after(0, lambda: self._set_progress(
-            0, manifest.asset_count, "Preparando instalacion...",
-        ))
+        arc = self.archives if archives is None else archives
+        n = manifest.asset_count
+        n_src = len(arc) if isinstance(arc, dict) else 0
+        log.info(f"INSTALL: iniciando — {n_src} archivos, {n} assets")
+        self.root.after(0, lambda: self._set_progress(0, n, f"Preparando instalacion ({n_src} archivos, {n} assets)..."))
         staging = self.game_info.game_dir / LAUNCHER_DIR / "staging"
         staging.mkdir(parents=True, exist_ok=True)
         try:
             journal, errors = install_pack(
                 manifest, self.game_info.data_dir,
-                sources, staging,
-                progress_cb=lambda f, c, t: self._set_progress(
-                    c, t, f"{f}: {c}/{t}"
-                ),
+                arc, staging,
+                progress_cb=lambda f, c, t: self._set_progress(c, t, f"{f}: {c}/{t}"),
                 cancel_check=lambda: self._cancelled,
             )
             self.journal = journal
             self.root.after(0, self._refresh_status)
             if errors:
-                self._log(f"Instalado con {len(errors)} errores:")
-                for a, r in errors[:10]:
-                    self._log(f"  X {a.data_path}: {r}")
+                msgs = "\n".join(f"  {a.data_path}: {r}" for a, r in errors[:8])
+                self.root.after(0, lambda: messagebox.showwarning(
+                    "Instalacion parcial",
+                    f"Instalado con {len(errors)} errores:\n{msgs}",
+                    parent=self.root,
+                ))
             else:
-                self._log(
-                    f"Selección instalada ({manifest.asset_count} archivos)"
-                )
                 self.root.after(0, lambda: messagebox.showinfo(
-                    "Listo", "Selección gráfica instalada correctamente.", parent=self.root,
+                    "Listo",
+                    f"Pack instalado correctamente ({n} archivos).",
+                    parent=self.root,
                 ))
         except GameRunningError:
             self.root.after(0, lambda: messagebox.showwarning(
                 "Juego abierto", "Cierra Skyrim y Together antes de instalar.", parent=self.root,
             ))
         except CancelledError:
-            self._log("Instalacion cancelada.")
+            pass
         except Exception as e:
-            self._log(f"Error: {e}")
+            log.exception("INSTALL: error")
+            msg = f"{type(e).__name__}: {e}"
             self.root.after(0, lambda: messagebox.showerror(
-                "Error de instalacion", f"Error:\n{e}", parent=self.root,
+                "Error de instalacion", msg, parent=self.root,
             ))
         finally:
             if staging.is_dir():
@@ -1946,10 +1953,13 @@ class LauncherApp:
                         if not chunk:
                             break
                         f.write(chunk)
+            old_path = current_exe.with_suffix(".old.exe")
             bat = current_exe.with_suffix(".update.bat")
             bat.write_text(
                 f'@echo off\r\n'
                 f'timeout /t 2 /nobreak >nul\r\n'
+                f'if exist "{old_path}" del /f "{old_path}"\r\n'
+                f'move /y "{current_exe}" "{old_path}"\r\n'
                 f'move /y "{tmp_path}" "{current_exe}"\r\n'
                 f'start "" "{current_exe}"\r\n'
                 f'del "%~f0"\r\n',
