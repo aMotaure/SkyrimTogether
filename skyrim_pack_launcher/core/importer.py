@@ -1,10 +1,15 @@
 """Importación de descargas existentes por SHA-256."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from .config import PackManifest, SourceArchive
 from .hasher import sha256_file
+
+log = logging.getLogger("launcher")
+
+_ARCHIVE_EXTS = frozenset((".7z", ".zip", ".rar"))
 
 
 def scan_downloads(
@@ -15,45 +20,81 @@ def scan_downloads(
 ) -> dict[tuple[int, int], Path]:
     """Busca archivos en la carpeta que coincidan con los del pack.
 
-    Primero busca por nombre exacto + tamaño, luego verifica SHA-256.
-    Retorna {(mod_id, file_id): path} para los encontrados.
+    Pasada 1: nombre exacto (sin check de tamaño) + SHA-256.
+    Pasada 2: si quedan archivos sin encontrar, escanea TODOS los archivos
+              con extensión válida y los identifica por SHA-256.
     """
     found: dict[tuple[int, int], Path] = {}
     if not folder.is_dir():
         return found
 
     by_name: dict[str, SourceArchive] = {}
+    by_hash: dict[str, SourceArchive] = {}
     for s in manifest.sources:
         by_name[s.archive.lower()] = s
+        by_hash[s.archive_sha256.upper()] = s
 
     if not by_name:
         return found
 
-    pending = dict(by_name)
-    total = len(pending)
+    pending_names = dict(by_name)
+    pending_hashes = dict(by_hash)
+    total = len(pending_names)
+    done = 0
 
-    for i, (name_lower, src) in enumerate(list(pending.items())):
+    # --- Pasada 1: nombre exacto ---
+    for name_lower, src in list(pending_names.items()):
         candidate = folder / src.archive
-        if not candidate.is_file():
-            if progress_cb:
-                progress_cb(i + 1, total)
-            continue
-        if candidate.stat().st_size != src.archive_size:
-            if progress_cb:
-                progress_cb(i + 1, total)
-            continue
+        if candidate.is_file():
+            try:
+                h = sha256_file(candidate)
+            except OSError:
+                done += 1
+                if progress_cb:
+                    progress_cb(done, total)
+                continue
+            if h.upper() == src.archive_sha256.upper():
+                found[(src.nexus_mod_id, src.nexus_file_id)] = candidate
+                del pending_names[name_lower]
+                pending_hashes.pop(h.upper(), None)
+                log.info(f"SCAN: encontrado por nombre: {src.archive}")
+            else:
+                log.warning(f"SCAN: nombre coincide pero hash difiere: {src.archive}")
+        done += 1
+        if progress_cb:
+            progress_cb(done, total)
+
+    if not pending_hashes:
+        return found
+
+    # --- Pasada 2: buscar por hash en todos los archivos ---
+    log.info(f"SCAN: {len(pending_hashes)} archivos no encontrados por nombre, buscando por hash...")
+    candidates = [
+        f for f in folder.iterdir()
+        if f.is_file() and f.suffix.lower() in _ARCHIVE_EXTS
+        and f.name.lower() not in {p.name.lower() for p in found.values()}
+    ]
+    total2 = len(candidates)
+    for i, candidate in enumerate(candidates):
         try:
             h = sha256_file(candidate)
         except OSError:
-            if progress_cb:
-                progress_cb(i + 1, total)
             continue
-        if h.upper() == src.archive_sha256.upper():
+        h_upper = h.upper()
+        src = pending_hashes.get(h_upper)
+        if src:
             found[(src.nexus_mod_id, src.nexus_file_id)] = candidate
-            del pending[name_lower]
-
+            del pending_hashes[h_upper]
+            pending_names.pop(src.archive.lower(), None)
+            log.info(f"SCAN: encontrado por hash: {candidate.name} → {src.archive}")
+            if not pending_hashes:
+                break
         if progress_cb:
-            progress_cb(i + 1, total)
+            progress_cb(done + i + 1, total + total2)
+
+    if pending_hashes:
+        for src in pending_hashes.values():
+            log.warning(f"SCAN: NO encontrado: {src.archive}")
 
     return found
 
