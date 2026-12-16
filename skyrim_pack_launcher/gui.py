@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.2.5"
+LAUNCHER_VERSION = "1.2.6"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"

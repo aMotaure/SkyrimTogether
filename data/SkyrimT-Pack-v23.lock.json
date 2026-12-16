@@ -19,214 +19,14 @@
   "runtime_status": "All live asset hashes verified. Multiplayer and FPS not tested in this audit.",
   "sources": [
     {
-      "nexus_mod_id": 2393,
-      "nexus_file_id": 166494,
-      "archive": "ETHEREAL CLOUDS SE - 2K-2393-3-0-1603321016.7z",
-      "archive_sha256": "4FB05D3FA1D9267D9E492C7B21A26C085238FDDBA5570F0C0ABFEB78BE18F7CF",
-      "archive_size": 42007214,
-      "label": "ETHEREAL CLOUDS SE - 2K-2393-3-0-1603321016",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/2393?tab=files&file_id=166494",
-      "asset_count": 13
-    },
-    {
-      "nexus_mod_id": 2636,
-      "nexus_file_id": 27659,
-      "archive": "BellyAches HD Dragon Replacer 1.4-2636-1-4.7z",
-      "archive_sha256": "B01D5E9A6DCDEF914948FE51BF03B979393F3ABF853625F86AA5ACD3A853FBAE",
-      "archive_size": 47726548,
-      "label": "BellyAches HD Dragon Replacer 1.4-2636-1-4",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/2636?tab=files&file_id=27659",
-      "asset_count": 27
-    },
-    {
-      "nexus_mod_id": 3617,
-      "nexus_file_id": 15705,
-      "archive": "Improved Vanilla Water 2.1-3617-2-1.7z",
-      "archive_sha256": "7DD2A743B4728BEA0616096480975FCBFF8273A9E57157BC763BC7523C847AAC",
-      "archive_size": 13729529,
-      "label": "Improved Vanilla Water 2.1-3617-2-1",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/3617?tab=files&file_id=15705",
-      "asset_count": 6
-    },
-    {
-      "nexus_mod_id": 4247,
-      "nexus_file_id": 51741,
-      "archive": "Spanish signs - Letreros legendarios-4247-1-6FIX.rar",
-      "archive_sha256": "B31D3EF7F2E920C21F93445903028D0CE88C1BFFE66C019B5C8CF5329B586542",
-      "archive_size": 140015847,
-      "label": "Spanish signs - Letreros legendarios-4247-1-6FIX",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/4247?tab=files&file_id=51741",
-      "asset_count": 50
-    },
-    {
-      "nexus_mod_id": 4423,
-      "nexus_file_id": 58810,
-      "archive": "Main File v4.0-4423-4-0.7z",
-      "archive_sha256": "638F65D0BAB985CCFB26DA6CE5D4619914AA701FC75DE25691472F0F4761829A",
-      "archive_size": 24892870,
-      "label": "Main File v4.0-4423-4-0",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/4423?tab=files&file_id=58810",
-      "asset_count": 12
-    },
-    {
-      "nexus_mod_id": 4703,
-      "nexus_file_id": 154782,
-      "archive": "RUSTIC CLOTHING - Special Edition - 2K-1K-4703-3-0-1597023786.7z",
-      "archive_sha256": "FC145E5394F9C4C8B90AC01908439A1A194911368E259262ECE2C5AD8B7E780C",
-      "archive_size": 487201521,
-      "label": "RUSTIC CLOTHING - Special Edition - 2K-1K-4703-3-0-1597023786",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/4703?tab=files&file_id=154782",
-      "asset_count": 437
-    },
-    {
-      "nexus_mod_id": 5445,
-      "nexus_file_id": 11958,
-      "archive": "Eye Normal Map Fix SSE-5445-1SE.zip",
-      "archive_sha256": "37bdad022381ae3d56f058f640edb668aba8ff24c5bff0078f98ca3bcbd31ac1",
-      "archive_size": 184845,
-      "label": "Eye Normal Map Fix SSE",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/5445?tab=files&file_id=11958",
+      "nexus_mod_id": 37890,
+      "nexus_file_id": 148511,
+      "archive": "ESRGAN TREE BARK-37890-1-0-1593749678.7z",
+      "archive_sha256": "ACCA60B752C60EBC57453F6DEB1A4A6EA267D9FBBBA3155C5CEF9E5D6E06D1F5",
+      "archive_size": 65239652,
+      "label": "ESRGAN TREE BARK-37890-1-0-1593749678",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/37890?tab=files&file_id=148511",
       "asset_count": 2
-    },
-    {
-      "nexus_mod_id": 5728,
-      "nexus_file_id": 13653,
-      "archive": "ETHEREAL COSMOS - Special Edition-5728-2-0.7z",
-      "archive_sha256": "481AABB3E5D33FA4D5342BC5449DDA3D9E6AB8B71AEA73C92D72121B5DF1CDD7",
-      "archive_size": 7158176,
-      "label": "ETHEREAL COSMOS - Special Edition-5728-2-0",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/5728?tab=files&file_id=13653",
-      "asset_count": 7
-    },
-    {
-      "nexus_mod_id": 5848,
-      "nexus_file_id": 13160,
-      "archive": "Draugr.2k-5848-1-1.7z",
-      "archive_sha256": "4392C7034EC5771ED87B18A68B55AE5B7B39E46860823EAD7684871066A46A54",
-      "archive_size": 40092799,
-      "label": "Draugr.2k-5848-1-1",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/5848?tab=files&file_id=13160",
-      "asset_count": 17
-    },
-    {
-      "nexus_mod_id": 6179,
-      "nexus_file_id": 14261,
-      "archive": "Giant.2k-6179-1-0.7z",
-      "archive_sha256": "366E5B866CFF709134540CD45432D88999278209097C3455315765E7795EB32B",
-      "archive_size": 12819535,
-      "label": "Giant.2k-6179-1-0",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/6179?tab=files&file_id=14261",
-      "asset_count": 6
-    },
-    {
-      "nexus_mod_id": 6359,
-      "nexus_file_id": 147011,
-      "archive": "Daedra-tastic Rune Spells-6359-1-4-0-1592894441.7z",
-      "archive_sha256": "7F5A68CB25F3739E44D7FA1D5591CD02D14DF27972E1C029DC5FC5E28E9FBF53",
-      "archive_size": 27553303,
-      "label": "Daedra-tastic Rune Spells-6359-1-4-0-1592894441",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/6359?tab=files&file_id=147011",
-      "asset_count": 15
-    },
-    {
-      "nexus_mod_id": 7902,
-      "nexus_file_id": 162982,
-      "archive": "Tempered Skins for Males - Dressed Version-7902-2-05-1601297180.7z",
-      "archive_sha256": "6160d777eb88684a7e7e0971a66ade31d897a9d7989efa1fcc446ffca0ef877f",
-      "archive_size": 385295884,
-      "label": "Tempered Skins for Males",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/7902?tab=files&file_id=162982",
-      "asset_count": 77
-    },
-    {
-      "nexus_mod_id": 8505,
-      "nexus_file_id": 123402,
-      "archive": "Tempered Skins for Females-8505-1-31-1581275267.7z",
-      "archive_sha256": "9b36fac4d2a2cb9a4dac4e85d662a1e6415a70f29897ad6db699b086b6f62cde",
-      "archive_size": 348085358,
-      "label": "Tempered Skins for Females",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/8505?tab=files&file_id=123402",
-      "asset_count": 66
-    },
-    {
-      "nexus_mod_id": 17282,
-      "nexus_file_id": 54630,
-      "archive": "Skeleton.and.Human.Bones.2k-17282-1-2.7z",
-      "archive_sha256": "2954AB0BCE4D45D4C2034FD5564525678051C59DAC0B2EA2C992175BCC82B434",
-      "archive_size": 8583623,
-      "label": "Skeleton.and.Human.Bones.2k-17282-1-2",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/17282?tab=files&file_id=54630",
-      "asset_count": 2
-    },
-    {
-      "nexus_mod_id": 18107,
-      "nexus_file_id": 57795,
-      "archive": "RUSTIC SPRIGGAN - Special Edition - 2K-18107-1-0.7z",
-      "archive_sha256": "99584C683DA229A4C7FF76DB4AF9E59A9395D9E450C3D5BFBF5252D9D2DCAB7F",
-      "archive_size": 15751507,
-      "label": "RUSTIC SPRIGGAN - Special Edition - 2K-18107-1-0",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/18107?tab=files&file_id=57795",
-      "asset_count": 7
-    },
-    {
-      "nexus_mod_id": 18107,
-      "nexus_file_id": 59932,
-      "archive": "RUSTIC SPRIGGAN EFFECTS-18107-1-0.7z",
-      "archive_sha256": "15E4094A202FD77E9A5760EBDFA1B27C75BB7BA865A397A35157C679EEA0B011",
-      "archive_size": 375342,
-      "label": "RUSTIC SPRIGGAN EFFECTS-18107-1-0",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/18107?tab=files&file_id=59932",
-      "asset_count": 7
-    },
-    {
-      "nexus_mod_id": 18384,
-      "nexus_file_id": 162617,
-      "archive": "Refracting Ice Form Debris - 2.0-18384-2-0-1601115163.7z",
-      "archive_sha256": "65FBC7D51835D60035D953A083BB7BE17A82FA0ADECB685E70C5FBE4FA8749F4",
-      "archive_size": 32343,
-      "label": "Refracting Ice Form Debris - 2.0-18384-2-0-1601115163",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/18384?tab=files&file_id=162617",
-      "asset_count": 4
-    },
-    {
-      "nexus_mod_id": 18535,
-      "nexus_file_id": 60014,
-      "archive": "Holy Wards - a retexture-18535-1-2.7z",
-      "archive_sha256": "CB40F76104A488BABFC350B0EE60F5F66B59E8DAF0B2C980D01DABE71E42346C",
-      "archive_size": 142716,
-      "label": "Holy Wards - a retexture-18535-1-2",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/18535?tab=files&file_id=60014",
-      "asset_count": 4
-    },
-    {
-      "nexus_mod_id": 19272,
-      "nexus_file_id": 63266,
-      "archive": "RUSTIC DAEDRA SSE - VANILLA - 2K-19272-2-0.7z",
-      "archive_sha256": "DC5500A4CC5D535816C4EC15CC5B5252629E6F8A9B9EE496BBFFA4F08BFEA31C",
-      "archive_size": 72284856,
-      "label": "RUSTIC DAEDRA SSE - VANILLA - 2K-19272-2-0",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/19272?tab=files&file_id=63266",
-      "asset_count": 10
-    },
-    {
-      "nexus_mod_id": 23552,
-      "nexus_file_id": 103767,
-      "archive": "Skyrim 3D Furniture-23552-1-9-0-1566328633.7z",
-      "archive_sha256": "FAC2B57141420D5E9FF160A3CED360A7B37F6C5BA4F4326DC3369B58B97DC639",
-      "archive_size": 553902326,
-      "label": "Skyrim 3D Furniture-23552-1-9-0-1566328633",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/23552?tab=files&file_id=103767",
-      "asset_count": 237
-    },
-    {
-      "nexus_mod_id": 29316,
-      "nexus_file_id": 317399,
-      "archive": "Inferno - Fire Effects Redux-29316-5-1-1663530516.7z",
-      "archive_sha256": "B74B37303132A0F9129076927C1225838D919988D761E947D8106125A017750F",
-      "archive_size": 183094244,
-      "label": "Inferno - Fire Effects Redux-29316-5-1-1663530516",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/29316?tab=files&file_id=317399",
-      "asset_count": 82
     },
     {
       "nexus_mod_id": 32376,
@@ -239,6 +39,16 @@
       "asset_count": 92
     },
     {
+      "nexus_mod_id": 65122,
+      "nexus_file_id": 271027,
+      "archive": "HD Road Signs in spanish-65122-1-1-1647647781.zip",
+      "archive_sha256": "5B494D6C6F61BEFD3E187D58FF0A5B1A8FA935D32C28FDF6EFE1669383A0C6DC",
+      "archive_size": 18016570,
+      "label": "HD Road Signs in spanish-65122-1-1-1647647781",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/65122?tab=files&file_id=271027",
+      "asset_count": 6
+    },
+    {
       "nexus_mod_id": 33394,
       "nexus_file_id": 282601,
       "archive": "JS Shrines of the Divines SE - 2K-33394-1-3-1652146205.7z",
@@ -247,6 +57,26 @@
       "label": "JS Shrines of the Divines SE - 2K-33394-1-3-1652146205",
       "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/33394?tab=files&file_id=282601",
       "asset_count": 59
+    },
+    {
+      "nexus_mod_id": 161559,
+      "nexus_file_id": 676030,
+      "archive": "Natural Caves 2K-161559-1-0-1760481441.zip",
+      "archive_sha256": "1B29C3A7768E9C9225C62FD4BE6C850572C125DFBE65614662EE8F2495F9D423",
+      "archive_size": 113315195,
+      "label": "Natural Caves 2K-161559-1-0-1760481441",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/161559?tab=files&file_id=676030",
+      "asset_count": 423
+    },
+    {
+      "nexus_mod_id": 86055,
+      "nexus_file_id": 764518,
+      "archive": "Real Dwemer Pipes 86055 1.51 2026-06-16T20-05Z izKcFp755.rar",
+      "archive_sha256": "EF817D1AF358A9825A8B57726D7D64C03E41C189D5B7E62827725D6C50666C17",
+      "archive_size": 130281903,
+      "label": "Real Dwemer Pipes 86055 1.51 2026-06-16T20-05Z izKcFp755",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/86055?tab=files&file_id=764518",
+      "asset_count": 39
     },
     {
       "nexus_mod_id": 34179,
@@ -259,124 +89,74 @@
       "asset_count": 1875
     },
     {
-      "nexus_mod_id": 35593,
-      "nexus_file_id": 188717,
-      "archive": "Project Clarity - Armor Half Resolution-35593-2-4-1614569503.7z",
-      "archive_sha256": "07935159e9436c1e88abf96424c9c18744d207df110c8b1ffad8397ee58d2d4e",
-      "archive_size": 1490783334,
-      "label": "Project Clarity - Armor",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/35593?tab=files&file_id=188717",
-      "asset_count": 718
+      "nexus_mod_id": 95032,
+      "nexus_file_id": 538811,
+      "archive": "Skyland Bits and Bobs - A Clutter Overhaul-95032-1-91-1725502242.7z",
+      "archive_sha256": "66d32803c27e5711cd9b09e77775467d6304f7b3a080e7c41f49cdeec16c6843",
+      "archive_size": 1727018813,
+      "label": "Skyland Bits and Bobs - A Clutter Overhaul",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/95032?tab=files&file_id=538811",
+      "asset_count": 807
     },
     {
-      "nexus_mod_id": 36222,
-      "nexus_file_id": 166851,
-      "archive": "Project Clarity - Weapons 2K-36222-2-0-1603559046.7z",
-      "archive_sha256": "2272092f5817f1f378d56d309153977bf3151d6696cd21cdaf60ff5bc411a9e7",
-      "archive_size": 1502680001,
-      "label": "Project Clarity - Weapons",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/36222?tab=files&file_id=166851",
-      "asset_count": 539
+      "nexus_mod_id": 197869,
+      "nexus_file_id": 836634,
+      "archive": "SLOPPY Spider Webs - 2k 1.1.1 197869 1.1.1 2026-11-11T09-34Z gbrZ4yX9u.zip",
+      "archive_sha256": "804EA24DEF2D81E0B8F32DE1B291592EBB0FF609E8D655E0BE2C5AC44B008E5F",
+      "archive_size": 110337970,
+      "label": "SLOPPY Spider Webs - 2k 1.1.1 197869 1.1.1 2026-11-11T09-34Z gbrZ4yX9u",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/197869?tab=files&file_id=836634",
+      "asset_count": 78
     },
     {
-      "nexus_mod_id": 37890,
-      "nexus_file_id": 148511,
-      "archive": "ESRGAN TREE BARK-37890-1-0-1593749678.7z",
-      "archive_sha256": "ACCA60B752C60EBC57453F6DEB1A4A6EA267D9FBBBA3155C5CEF9E5D6E06D1F5",
-      "archive_size": 65239652,
-      "label": "ESRGAN TREE BARK-37890-1-0-1593749678",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/37890?tab=files&file_id=148511",
-      "asset_count": 2
+      "nexus_mod_id": 190159,
+      "nexus_file_id": 836227,
+      "archive": "Concept Art Moons - Skyrim Edition 190159 1 2026-11-10T16-10Z 587Rq1siU.7z",
+      "archive_sha256": "B086325BA9FB3A8C5643203F8CA29870D5FC8C0A584FCCED12E2033F95CCFA1C",
+      "archive_size": 181508700,
+      "label": "Concept Art Moons - Skyrim Edition 190159 1 2026-11-10T16-10Z 587Rq1siU",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/190159?tab=files&file_id=836227",
+      "asset_count": 17
     },
     {
-      "nexus_mod_id": 38444,
-      "nexus_file_id": 215338,
-      "archive": "DUST V6 x512-38444-6-1-1626629616.7z",
-      "archive_sha256": "F6B7617D8BBFC35AD0A0D43310CDE199BCC6ED51A57A450761B5C8A780D2BD7E",
-      "archive_size": 2449320,
-      "label": "DUST V6 x512-38444-6-1-1626629616",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/38444?tab=files&file_id=215338",
-      "asset_count": 46
+      "nexus_mod_id": 2393,
+      "nexus_file_id": 166494,
+      "archive": "ETHEREAL CLOUDS SE - 2K-2393-3-0-1603321016.7z",
+      "archive_sha256": "4FB05D3FA1D9267D9E492C7B21A26C085238FDDBA5570F0C0ABFEB78BE18F7CF",
+      "archive_size": 42007214,
+      "label": "ETHEREAL CLOUDS SE - 2K-2393-3-0-1603321016",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/2393?tab=files&file_id=166494",
+      "asset_count": 13
     },
     {
-      "nexus_mod_id": 38456,
-      "nexus_file_id": 151094,
-      "archive": "SOUL v2 x2048-38456-2-0-1595161084.7z",
-      "archive_sha256": "6393D8AAA31E90D19192AE158FA5BE6BE56285CE7A12C40407BBB4F639903633",
-      "archive_size": 10818645,
-      "label": "SOUL v2 x2048-38456-2-0-1595161084",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/38456?tab=files&file_id=151094",
-      "asset_count": 9
+      "nexus_mod_id": 5728,
+      "nexus_file_id": 13653,
+      "archive": "ETHEREAL COSMOS - Special Edition-5728-2-0.7z",
+      "archive_sha256": "481AABB3E5D33FA4D5342BC5449DDA3D9E6AB8B71AEA73C92D72121B5DF1CDD7",
+      "archive_size": 7158176,
+      "label": "ETHEREAL COSMOS - Special Edition-5728-2-0",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/5728?tab=files&file_id=13653",
+      "asset_count": 7
     },
     {
-      "nexus_mod_id": 38948,
-      "nexus_file_id": 227497,
-      "archive": "Runic Enchantment-38948-0-2-1631321108.rar",
-      "archive_sha256": "B388CB586A43CC80005C11AC02DC0A477817A6071142E6F45A434B548778B1C3",
-      "archive_size": 27950,
-      "label": "Runic Enchantment-38948-0-2-1631321108",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/38948?tab=files&file_id=227497",
-      "asset_count": 1
+      "nexus_mod_id": 121276,
+      "nexus_file_id": 509540,
+      "archive": "Kaptain's Simple Rain Replacer - FOMOD-121276-1-0-1717828851.7z",
+      "archive_sha256": "DD866245D29C815CC17E79918A1249F831329706F1DF2E47FD3747285FE6A282",
+      "archive_size": 2300367,
+      "label": "Kaptain's Simple Rain Replacer - FOMOD-121276-1-0-1717828851",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/121276?tab=files&file_id=509540",
+      "asset_count": 4
     },
     {
-      "nexus_mod_id": 41863,
-      "nexus_file_id": 183572,
-      "archive": "High Poly Vanilla Hair-41863-3-0f-1612286321.7z",
-      "archive_sha256": "cef98d001695af9e02eb90893fa8bc66efb007ae0c0526e4e317dab42ce5abec",
-      "archive_size": 23968875,
-      "label": "High Poly Vanilla Hair",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/41863?tab=files&file_id=183572",
-      "asset_count": 438
-    },
-    {
-      "nexus_mod_id": 45294,
-      "nexus_file_id": 334558,
-      "archive": "Pine Branches Redone 2K-45294-4-0-1669395213.7z",
-      "archive_sha256": "81AB257792D80D88A54FF02DCDB049F2F93AD239F59CD76445A53FF1202AAFC6",
-      "archive_size": 33556730,
-      "label": "Pine Branches Redone 2K-45294-4-0-1669395213",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/45294?tab=files&file_id=334558",
-      "asset_count": 12
-    },
-    {
-      "nexus_mod_id": 45952,
-      "nexus_file_id": 197655,
-      "archive": "Mari's flora - Medium-45952-1-2-1618220800.7z",
-      "archive_sha256": "A886EBC24BAF14D67DA94EC4EC165011E07466C3B088EA411BD5C73B5497BDE1",
-      "archive_size": 255704992,
-      "label": "Mari's flora - Medium-45952-1-2-1618220800",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/45952?tab=files&file_id=197655",
-      "asset_count": 149
-    },
-    {
-      "nexus_mod_id": 46648,
-      "nexus_file_id": 190128,
-      "archive": "Near Voltage - Purple Edition-46648-1-0-1615154194.zip",
-      "archive_sha256": "DA3B5DD2B88DFAAA571A75DEF8A8C1443D5D48280D0255404E259AE698047C12",
-      "archive_size": 24600395,
-      "label": "Near Voltage - Purple Edition-46648-1-0-1615154194",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/46648?tab=files&file_id=190128",
-      "asset_count": 20
-    },
-    {
-      "nexus_mod_id": 52322,
-      "nexus_file_id": 550349,
-      "archive": "Animated Forge Water-52322-0-9-1728437710.7z",
-      "archive_sha256": "8B97247299C7E54A4A6EE3716063C0B372DAB3F3AB3E6CA2EBDEB205D08710D7",
-      "archive_size": 25303948,
-      "label": "Animated Forge Water-52322-0-9-1728437710",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/52322?tab=files&file_id=550349",
-      "asset_count": 2
-    },
-    {
-      "nexus_mod_id": 57268,
-      "nexus_file_id": 471786,
-      "archive": "Water in Wells - mesh-only animated wells-57268-0-8-1708175250.7z",
-      "archive_sha256": "7D7702B892508FF161D0750D066B39F617CCD6C040C14E031A1F232D22569149",
-      "archive_size": 82531423,
-      "label": "Water in Wells - mesh-only animated wells-57268-0-8-1708175250",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/57268?tab=files&file_id=471786",
-      "asset_count": 20
+      "nexus_mod_id": 156700,
+      "nexus_file_id": 664183,
+      "archive": "Much Dimmer Fog and Mist-156700-1-1-1-1757463631.zip",
+      "archive_sha256": "BAD76A9107A7FD44B2EA7C55DB48E4B4BC3E63C560385D4DC108AFFE9852B69B",
+      "archive_size": 728207,
+      "label": "Much Dimmer Fog and Mist-156700-1-1-1-1757463631",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/156700?tab=files&file_id=664183",
+      "asset_count": 88
     },
     {
       "nexus_mod_id": 58263,
@@ -389,24 +169,24 @@
       "asset_count": 171
     },
     {
-      "nexus_mod_id": 65122,
-      "nexus_file_id": 271027,
-      "archive": "HD Road Signs in spanish-65122-1-1-1647647781.zip",
-      "archive_sha256": "5B494D6C6F61BEFD3E187D58FF0A5B1A8FA935D32C28FDF6EFE1669383A0C6DC",
-      "archive_size": 18016570,
-      "label": "HD Road Signs in spanish-65122-1-1-1647647781",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/65122?tab=files&file_id=271027",
-      "asset_count": 6
+      "nexus_mod_id": 52322,
+      "nexus_file_id": 550349,
+      "archive": "Animated Forge Water-52322-0-9-1728437710.7z",
+      "archive_sha256": "8B97247299C7E54A4A6EE3716063C0B372DAB3F3AB3E6CA2EBDEB205D08710D7",
+      "archive_size": 25303948,
+      "label": "Animated Forge Water-52322-0-9-1728437710",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/52322?tab=files&file_id=550349",
+      "asset_count": 2
     },
     {
-      "nexus_mod_id": 70493,
-      "nexus_file_id": 353429,
-      "archive": "Bellyaches Animal and Creature Pack Revamp v1.2-70493-1-2-1674792271.7z",
-      "archive_sha256": "8635695E6E0EC1D7766E57B8F81B284DF6C77BC3BCB802DF3CFB01F6925C8649",
-      "archive_size": 624630805,
-      "label": "Bellyaches Animal and Creature Pack Revamp v1.2-70493-1-2-1674792271",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/70493?tab=files&file_id=353429",
-      "asset_count": 77
+      "nexus_mod_id": 97713,
+      "nexus_file_id": 416101,
+      "archive": "FYX - Water Mesh Optimization C 128-97713-1-0-2-1691765541.7z",
+      "archive_sha256": "BE9C0ACC3D03138E8B573FCF9D8BAFC9A9D425FE8A0885C3FA948F79DD1F3F14",
+      "archive_size": 1242,
+      "label": "FYX - Water Mesh Optimization C 128-97713-1-0-2-1691765541",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/97713?tab=files&file_id=416101",
+      "asset_count": 1
     },
     {
       "nexus_mod_id": 77971,
@@ -419,14 +199,94 @@
       "asset_count": 5
     },
     {
-      "nexus_mod_id": 86055,
-      "nexus_file_id": 764518,
-      "archive": "Real Dwemer Pipes 86055 1.51 2026-06-16T20-05Z izKcFp755.rar",
-      "archive_sha256": "EF817D1AF358A9825A8B57726D7D64C03E41C189D5B7E62827725D6C50666C17",
-      "archive_size": 130281903,
-      "label": "Real Dwemer Pipes 86055 1.51 2026-06-16T20-05Z izKcFp755",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/86055?tab=files&file_id=764518",
-      "asset_count": 39
+      "nexus_mod_id": 3617,
+      "nexus_file_id": 15705,
+      "archive": "Improved Vanilla Water 2.1-3617-2-1.7z",
+      "archive_sha256": "7DD2A743B4728BEA0616096480975FCBFF8273A9E57157BC763BC7523C847AAC",
+      "archive_size": 13729529,
+      "label": "Improved Vanilla Water 2.1-3617-2-1",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/3617?tab=files&file_id=15705",
+      "asset_count": 6
+    },
+    {
+      "nexus_mod_id": 57268,
+      "nexus_file_id": 471786,
+      "archive": "Water in Wells - mesh-only animated wells-57268-0-8-1708175250.7z",
+      "archive_sha256": "7D7702B892508FF161D0750D066B39F617CCD6C040C14E031A1F232D22569149",
+      "archive_size": 82531423,
+      "label": "Water in Wells - mesh-only animated wells-57268-0-8-1708175250",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/57268?tab=files&file_id=471786",
+      "asset_count": 20
+    },
+    {
+      "nexus_mod_id": 170403,
+      "nexus_file_id": 730354,
+      "archive": "YTR - Water - Foam-170403-1-51-1773253155.7z",
+      "archive_sha256": "1627562F8AE087D3C2AE55D6A32687FFAC834997443F3E38461048E17A69D675",
+      "archive_size": 140645956,
+      "label": "YTR - Water - Foam-170403-1-51-1773253155",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/170403?tab=files&file_id=730354",
+      "asset_count": 3
+    },
+    {
+      "nexus_mod_id": 164230,
+      "nexus_file_id": 687346,
+      "archive": "Better Vanilla Grass Minimal Edition-164230-1-1-1763123153.7z",
+      "archive_sha256": "00801748426F95DA150FAE9F2B0A5F02DC46464647C849B798660AEA4142DF9A",
+      "archive_size": 18310033,
+      "label": "Better Vanilla Grass Minimal Edition-164230-1-1-1763123153",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/164230?tab=files&file_id=687346",
+      "asset_count": 17
+    },
+    {
+      "nexus_mod_id": 45952,
+      "nexus_file_id": 197655,
+      "archive": "Mari's flora - Medium-45952-1-2-1618220800.7z",
+      "archive_sha256": "A886EBC24BAF14D67DA94EC4EC165011E07466C3B088EA411BD5C73B5497BDE1",
+      "archive_size": 255704992,
+      "label": "Mari's flora - Medium-45952-1-2-1618220800",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/45952?tab=files&file_id=197655",
+      "asset_count": 149
+    },
+    {
+      "nexus_mod_id": 45294,
+      "nexus_file_id": 334558,
+      "archive": "Pine Branches Redone 2K-45294-4-0-1669395213.7z",
+      "archive_sha256": "81AB257792D80D88A54FF02DCDB049F2F93AD239F59CD76445A53FF1202AAFC6",
+      "archive_size": 33556730,
+      "label": "Pine Branches Redone 2K-45294-4-0-1669395213",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/45294?tab=files&file_id=334558",
+      "asset_count": 12
+    },
+    {
+      "nexus_mod_id": 70493,
+      "nexus_file_id": 353429,
+      "archive": "Bellyaches Animal and Creature Pack Revamp v1.2-70493-1-2-1674792271.7z",
+      "archive_sha256": "8635695E6E0EC1D7766E57B8F81B284DF6C77BC3BCB802DF3CFB01F6925C8649",
+      "archive_size": 624630805,
+      "label": "Bellyaches Animal and Creature Pack Revamp v1.2-70493-1-2-1674792271",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/70493?tab=files&file_id=353429",
+      "asset_count": 77
+    },
+    {
+      "nexus_mod_id": 2636,
+      "nexus_file_id": 27659,
+      "archive": "BellyAches HD Dragon Replacer 1.4-2636-1-4.7z",
+      "archive_sha256": "B01D5E9A6DCDEF914948FE51BF03B979393F3ABF853625F86AA5ACD3A853FBAE",
+      "archive_size": 47726548,
+      "label": "BellyAches HD Dragon Replacer 1.4-2636-1-4",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/2636?tab=files&file_id=27659",
+      "asset_count": 27
+    },
+    {
+      "nexus_mod_id": 5848,
+      "nexus_file_id": 13160,
+      "archive": "Draugr.2k-5848-1-1.7z",
+      "archive_sha256": "4392C7034EC5771ED87B18A68B55AE5B7B39E46860823EAD7684871066A46A54",
+      "archive_size": 40092799,
+      "label": "Draugr.2k-5848-1-1",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/5848?tab=files&file_id=13160",
+      "asset_count": 17
     },
     {
       "nexus_mod_id": 86338,
@@ -449,14 +309,14 @@
       "asset_count": 14
     },
     {
-      "nexus_mod_id": 91291,
-      "nexus_file_id": 388433,
-      "archive": "Vanilla Ice Adjusted-91291-1-1-1684172450.7z",
-      "archive_sha256": "A12E77443D697055B27492C42D4A08393177B8A2563D5715F5AA033A2B3A1E5B",
-      "archive_size": 9589119,
-      "label": "Vanilla Ice Adjusted-91291-1-1-1684172450",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/91291?tab=files&file_id=388433",
-      "asset_count": 422
+      "nexus_mod_id": 6179,
+      "nexus_file_id": 14261,
+      "archive": "Giant.2k-6179-1-0.7z",
+      "archive_sha256": "366E5B866CFF709134540CD45432D88999278209097C3455315765E7795EB32B",
+      "archive_size": 12819535,
+      "label": "Giant.2k-6179-1-0",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/6179?tab=files&file_id=14261",
+      "asset_count": 6
     },
     {
       "nexus_mod_id": 94508,
@@ -469,34 +329,104 @@
       "asset_count": 21
     },
     {
-      "nexus_mod_id": 95032,
-      "nexus_file_id": 538811,
-      "archive": "Skyland Bits and Bobs - A Clutter Overhaul-95032-1-91-1725502242.7z",
-      "archive_sha256": "66d32803c27e5711cd9b09e77775467d6304f7b3a080e7c41f49cdeec16c6843",
-      "archive_size": 1727018813,
-      "label": "Skyland Bits and Bobs - A Clutter Overhaul",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/95032?tab=files&file_id=538811",
-      "asset_count": 807
+      "nexus_mod_id": 19272,
+      "nexus_file_id": 63266,
+      "archive": "RUSTIC DAEDRA SSE - VANILLA - 2K-19272-2-0.7z",
+      "archive_sha256": "DC5500A4CC5D535816C4EC15CC5B5252629E6F8A9B9EE496BBFFA4F08BFEA31C",
+      "archive_size": 72284856,
+      "label": "RUSTIC DAEDRA SSE - VANILLA - 2K-19272-2-0",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/19272?tab=files&file_id=63266",
+      "asset_count": 10
     },
     {
-      "nexus_mod_id": 97713,
-      "nexus_file_id": 416101,
-      "archive": "FYX - Water Mesh Optimization C 128-97713-1-0-2-1691765541.7z",
-      "archive_sha256": "BE9C0ACC3D03138E8B573FCF9D8BAFC9A9D425FE8A0885C3FA948F79DD1F3F14",
-      "archive_size": 1242,
-      "label": "FYX - Water Mesh Optimization C 128-97713-1-0-2-1691765541",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/97713?tab=files&file_id=416101",
-      "asset_count": 1
+      "nexus_mod_id": 18107,
+      "nexus_file_id": 57795,
+      "archive": "RUSTIC SPRIGGAN - Special Edition - 2K-18107-1-0.7z",
+      "archive_sha256": "99584C683DA229A4C7FF76DB4AF9E59A9395D9E450C3D5BFBF5252D9D2DCAB7F",
+      "archive_size": 15751507,
+      "label": "RUSTIC SPRIGGAN - Special Edition - 2K-18107-1-0",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/18107?tab=files&file_id=57795",
+      "asset_count": 7
     },
     {
-      "nexus_mod_id": 109414,
-      "nexus_file_id": 462514,
-      "archive": "KittyVFX - Fire-109414-1-23-1705561113.zip",
-      "archive_sha256": "9621d78e5f70b7b7205ade3b89317ac47cf659e4519764966d182eb9bc3d5516",
-      "archive_size": 249175,
-      "label": "Flame VFX Edit",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/109414?tab=files&file_id=462514",
-      "asset_count": 1
+      "nexus_mod_id": 18107,
+      "nexus_file_id": 59932,
+      "archive": "RUSTIC SPRIGGAN EFFECTS-18107-1-0.7z",
+      "archive_sha256": "15E4094A202FD77E9A5760EBDFA1B27C75BB7BA865A397A35157C679EEA0B011",
+      "archive_size": 375342,
+      "label": "RUSTIC SPRIGGAN EFFECTS-18107-1-0",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/18107?tab=files&file_id=59932",
+      "asset_count": 7
+    },
+    {
+      "nexus_mod_id": 17282,
+      "nexus_file_id": 54630,
+      "archive": "Skeleton.and.Human.Bones.2k-17282-1-2.7z",
+      "archive_sha256": "2954AB0BCE4D45D4C2034FD5564525678051C59DAC0B2EA2C992175BCC82B434",
+      "archive_size": 8583623,
+      "label": "Skeleton.and.Human.Bones.2k-17282-1-2",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/17282?tab=files&file_id=54630",
+      "asset_count": 2
+    },
+    {
+      "nexus_mod_id": 5445,
+      "nexus_file_id": 11958,
+      "archive": "Eye Normal Map Fix SSE-5445-1SE.zip",
+      "archive_sha256": "37bdad022381ae3d56f058f640edb668aba8ff24c5bff0078f98ca3bcbd31ac1",
+      "archive_size": 184845,
+      "label": "Eye Normal Map Fix SSE",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/5445?tab=files&file_id=11958",
+      "asset_count": 2
+    },
+    {
+      "nexus_mod_id": 41863,
+      "nexus_file_id": 183572,
+      "archive": "High Poly Vanilla Hair-41863-3-0f-1612286321.7z",
+      "archive_sha256": "cef98d001695af9e02eb90893fa8bc66efb007ae0c0526e4e317dab42ce5abec",
+      "archive_size": 23968875,
+      "label": "High Poly Vanilla Hair",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/41863?tab=files&file_id=183572",
+      "asset_count": 438
+    },
+    {
+      "nexus_mod_id": 8505,
+      "nexus_file_id": 123402,
+      "archive": "Tempered Skins for Females-8505-1-31-1581275267.7z",
+      "archive_sha256": "9b36fac4d2a2cb9a4dac4e85d662a1e6415a70f29897ad6db699b086b6f62cde",
+      "archive_size": 348085358,
+      "label": "Tempered Skins for Females",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/8505?tab=files&file_id=123402",
+      "asset_count": 66
+    },
+    {
+      "nexus_mod_id": 7902,
+      "nexus_file_id": 162982,
+      "archive": "Tempered Skins for Males - Dressed Version-7902-2-05-1601297180.7z",
+      "archive_sha256": "6160d777eb88684a7e7e0971a66ade31d897a9d7989efa1fcc446ffca0ef877f",
+      "archive_size": 385295884,
+      "label": "Tempered Skins for Males",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/7902?tab=files&file_id=162982",
+      "asset_count": 77
+    },
+    {
+      "nexus_mod_id": 35593,
+      "nexus_file_id": 188717,
+      "archive": "Project Clarity - Armor Half Resolution-35593-2-4-1614569503.7z",
+      "archive_sha256": "07935159e9436c1e88abf96424c9c18744d207df110c8b1ffad8397ee58d2d4e",
+      "archive_size": 1490783334,
+      "label": "Project Clarity - Armor",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/35593?tab=files&file_id=188717",
+      "asset_count": 718
+    },
+    {
+      "nexus_mod_id": 36222,
+      "nexus_file_id": 166851,
+      "archive": "Project Clarity - Weapons 2K-36222-2-0-1603559046.7z",
+      "archive_sha256": "2272092f5817f1f378d56d309153977bf3151d6696cd21cdaf60ff5bc411a9e7",
+      "archive_size": 1502680001,
+      "label": "Project Clarity - Weapons",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/36222?tab=files&file_id=166851",
+      "asset_count": 539
     },
     {
       "nexus_mod_id": 110655,
@@ -507,6 +437,46 @@
       "label": "Robes Retexture SE - Low Res-110655-1-0-1706836494",
       "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/110655?tab=files&file_id=466875",
       "asset_count": 8
+    },
+    {
+      "nexus_mod_id": 4703,
+      "nexus_file_id": 154782,
+      "archive": "RUSTIC CLOTHING - Special Edition - 2K-1K-4703-3-0-1597023786.7z",
+      "archive_sha256": "FC145E5394F9C4C8B90AC01908439A1A194911368E259262ECE2C5AD8B7E780C",
+      "archive_size": 487201521,
+      "label": "RUSTIC CLOTHING - Special Edition - 2K-1K-4703-3-0-1597023786",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/4703?tab=files&file_id=154782",
+      "asset_count": 437
+    },
+    {
+      "nexus_mod_id": 6359,
+      "nexus_file_id": 147011,
+      "archive": "Daedra-tastic Rune Spells-6359-1-4-0-1592894441.7z",
+      "archive_sha256": "7F5A68CB25F3739E44D7FA1D5591CD02D14DF27972E1C029DC5FC5E28E9FBF53",
+      "archive_size": 27553303,
+      "label": "Daedra-tastic Rune Spells-6359-1-4-0-1592894441",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/6359?tab=files&file_id=147011",
+      "asset_count": 15
+    },
+    {
+      "nexus_mod_id": 38444,
+      "nexus_file_id": 215338,
+      "archive": "DUST V6 x512-38444-6-1-1626629616.7z",
+      "archive_sha256": "F6B7617D8BBFC35AD0A0D43310CDE199BCC6ED51A57A450761B5C8A780D2BD7E",
+      "archive_size": 2449320,
+      "label": "DUST V6 x512-38444-6-1-1626629616",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/38444?tab=files&file_id=215338",
+      "asset_count": 46
+    },
+    {
+      "nexus_mod_id": 109414,
+      "nexus_file_id": 462514,
+      "archive": "KittyVFX - Fire-109414-1-23-1705561113.zip",
+      "archive_sha256": "9621d78e5f70b7b7205ade3b89317ac47cf659e4519764966d182eb9bc3d5516",
+      "archive_size": 249175,
+      "label": "Flame VFX Edit",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/109414?tab=files&file_id=462514",
+      "asset_count": 1
     },
     {
       "nexus_mod_id": 112509,
@@ -529,26 +499,6 @@
       "asset_count": 5
     },
     {
-      "nexus_mod_id": 121276,
-      "nexus_file_id": 509540,
-      "archive": "Kaptain's Simple Rain Replacer - FOMOD-121276-1-0-1717828851.7z",
-      "archive_sha256": "DD866245D29C815CC17E79918A1249F831329706F1DF2E47FD3747285FE6A282",
-      "archive_size": 2300367,
-      "label": "Kaptain's Simple Rain Replacer - FOMOD-121276-1-0-1717828851",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/121276?tab=files&file_id=509540",
-      "asset_count": 4
-    },
-    {
-      "nexus_mod_id": 124520,
-      "nexus_file_id": 545385,
-      "archive": "KittyVFX - Lightning-124520-1-3-1727105151.zip",
-      "archive_sha256": "9c933e420d1c82ebf2416b6764ffbfe1c5f1dad204fe22e6008965650d8f153a",
-      "archive_size": 182082,
-      "label": "Lightning VFX Edit",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/124520?tab=files&file_id=545385",
-      "asset_count": 18
-    },
-    {
       "nexus_mod_id": 133774,
       "nexus_file_id": 562261,
       "archive": "KittyVFX - Healing-133774-1-3-1731613112.zip",
@@ -559,34 +509,24 @@
       "asset_count": 8
     },
     {
-      "nexus_mod_id": 135614,
-      "nexus_file_id": 571316,
-      "archive": "KittyVFX - Portals-135614-1-03-1733917786.zip",
-      "archive_sha256": "a47eef98fb6d1595374691ac37c6b2cb7858c423047c66a80a8dd4851429af97",
-      "archive_size": 1320849,
-      "label": "Summoning Portals VFX Edit",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/135614?tab=files&file_id=571316",
-      "asset_count": 10
+      "nexus_mod_id": 18535,
+      "nexus_file_id": 60014,
+      "archive": "Holy Wards - a retexture-18535-1-2.7z",
+      "archive_sha256": "CB40F76104A488BABFC350B0EE60F5F66B59E8DAF0B2C980D01DABE71E42346C",
+      "archive_size": 142716,
+      "label": "Holy Wards - a retexture-18535-1-2",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/18535?tab=files&file_id=60014",
+      "asset_count": 4
     },
     {
-      "nexus_mod_id": 145295,
-      "nexus_file_id": 667357,
-      "archive": "Skyking Potent Potables - Potions and Poisons 2k-145295-1-4-1758299273.7z",
-      "archive_sha256": "E9BBD373A7EA2A84C2FFE2B23589F33B96041794B9D0324414B68839AA8F3AD9",
-      "archive_size": 312939693,
-      "label": "Skyking Potent Potables - Potions and Poisons 2k-145295-1-4-1758299273",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/145295?tab=files&file_id=667357",
-      "asset_count": 83
-    },
-    {
-      "nexus_mod_id": 145295,
-      "nexus_file_id": 667359,
-      "archive": "Skyking Potent Potables - No ENB Glow-145295-1-4-1758299582.7z",
-      "archive_sha256": "E340C64C78E2296CB55FA3010BC26228C756E0EE5E45B243F3D2FD2683D59640",
-      "archive_size": 1080914,
-      "label": "Skyking Potent Potables - No ENB Glow-145295-1-4-1758299582",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/145295?tab=files&file_id=667359",
-      "asset_count": 120
+      "nexus_mod_id": 29316,
+      "nexus_file_id": 317399,
+      "archive": "Inferno - Fire Effects Redux-29316-5-1-1663530516.7z",
+      "archive_sha256": "B74B37303132A0F9129076927C1225838D919988D761E947D8106125A017750F",
+      "archive_size": 183094244,
+      "label": "Inferno - Fire Effects Redux-29316-5-1-1663530516",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/29316?tab=files&file_id=317399",
+      "asset_count": 82
     },
     {
       "nexus_mod_id": 151787,
@@ -599,34 +539,44 @@
       "asset_count": 5
     },
     {
-      "nexus_mod_id": 156700,
-      "nexus_file_id": 664183,
-      "archive": "Much Dimmer Fog and Mist-156700-1-1-1-1757463631.zip",
-      "archive_sha256": "BAD76A9107A7FD44B2EA7C55DB48E4B4BC3E63C560385D4DC108AFFE9852B69B",
-      "archive_size": 728207,
-      "label": "Much Dimmer Fog and Mist-156700-1-1-1-1757463631",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/156700?tab=files&file_id=664183",
-      "asset_count": 88
+      "nexus_mod_id": 124520,
+      "nexus_file_id": 545385,
+      "archive": "KittyVFX - Lightning-124520-1-3-1727105151.zip",
+      "archive_sha256": "9c933e420d1c82ebf2416b6764ffbfe1c5f1dad204fe22e6008965650d8f153a",
+      "archive_size": 182082,
+      "label": "Lightning VFX Edit",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/124520?tab=files&file_id=545385",
+      "asset_count": 18
     },
     {
-      "nexus_mod_id": 161559,
-      "nexus_file_id": 676030,
-      "archive": "Natural Caves 2K-161559-1-0-1760481441.zip",
-      "archive_sha256": "1B29C3A7768E9C9225C62FD4BE6C850572C125DFBE65614662EE8F2495F9D423",
-      "archive_size": 113315195,
-      "label": "Natural Caves 2K-161559-1-0-1760481441",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/161559?tab=files&file_id=676030",
-      "asset_count": 423
+      "nexus_mod_id": 46648,
+      "nexus_file_id": 190128,
+      "archive": "Near Voltage - Purple Edition-46648-1-0-1615154194.zip",
+      "archive_sha256": "DA3B5DD2B88DFAAA571A75DEF8A8C1443D5D48280D0255404E259AE698047C12",
+      "archive_size": 24600395,
+      "label": "Near Voltage - Purple Edition-46648-1-0-1615154194",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/46648?tab=files&file_id=190128",
+      "asset_count": 20
     },
     {
-      "nexus_mod_id": 164230,
-      "nexus_file_id": 687346,
-      "archive": "Better Vanilla Grass Minimal Edition-164230-1-1-1763123153.7z",
-      "archive_sha256": "00801748426F95DA150FAE9F2B0A5F02DC46464647C849B798660AEA4142DF9A",
-      "archive_size": 18310033,
-      "label": "Better Vanilla Grass Minimal Edition-164230-1-1-1763123153",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/164230?tab=files&file_id=687346",
-      "asset_count": 17
+      "nexus_mod_id": 18384,
+      "nexus_file_id": 162617,
+      "archive": "Refracting Ice Form Debris - 2.0-18384-2-0-1601115163.7z",
+      "archive_sha256": "65FBC7D51835D60035D953A083BB7BE17A82FA0ADECB685E70C5FBE4FA8749F4",
+      "archive_size": 32343,
+      "label": "Refracting Ice Form Debris - 2.0-18384-2-0-1601115163",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/18384?tab=files&file_id=162617",
+      "asset_count": 4
+    },
+    {
+      "nexus_mod_id": 38948,
+      "nexus_file_id": 227497,
+      "archive": "Runic Enchantment-38948-0-2-1631321108.rar",
+      "archive_sha256": "B388CB586A43CC80005C11AC02DC0A477817A6071142E6F45A434B548778B1C3",
+      "archive_size": 27950,
+      "label": "Runic Enchantment-38948-0-2-1631321108",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/38948?tab=files&file_id=227497",
+      "asset_count": 1
     },
     {
       "nexus_mod_id": 169989,
@@ -639,34 +589,84 @@
       "asset_count": 15
     },
     {
-      "nexus_mod_id": 170403,
-      "nexus_file_id": 730354,
-      "archive": "YTR - Water - Foam-170403-1-51-1773253155.7z",
-      "archive_sha256": "1627562F8AE087D3C2AE55D6A32687FFAC834997443F3E38461048E17A69D675",
-      "archive_size": 140645956,
-      "label": "YTR - Water - Foam-170403-1-51-1773253155",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/170403?tab=files&file_id=730354",
-      "asset_count": 3
+      "nexus_mod_id": 38456,
+      "nexus_file_id": 151094,
+      "archive": "SOUL v2 x2048-38456-2-0-1595161084.7z",
+      "archive_sha256": "6393D8AAA31E90D19192AE158FA5BE6BE56285CE7A12C40407BBB4F639903633",
+      "archive_size": 10818645,
+      "label": "SOUL v2 x2048-38456-2-0-1595161084",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/38456?tab=files&file_id=151094",
+      "asset_count": 9
     },
     {
-      "nexus_mod_id": 190159,
-      "nexus_file_id": 836227,
-      "archive": "Concept Art Moons - Skyrim Edition 190159 1 2026-11-10T16-10Z 587Rq1siU.7z",
-      "archive_sha256": "B086325BA9FB3A8C5643203F8CA29870D5FC8C0A584FCCED12E2033F95CCFA1C",
-      "archive_size": 181508700,
-      "label": "Concept Art Moons - Skyrim Edition 190159 1 2026-11-10T16-10Z 587Rq1siU",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/190159?tab=files&file_id=836227",
-      "asset_count": 17
+      "nexus_mod_id": 135614,
+      "nexus_file_id": 571316,
+      "archive": "KittyVFX - Portals-135614-1-03-1733917786.zip",
+      "archive_sha256": "a47eef98fb6d1595374691ac37c6b2cb7858c423047c66a80a8dd4851429af97",
+      "archive_size": 1320849,
+      "label": "Summoning Portals VFX Edit",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/135614?tab=files&file_id=571316",
+      "asset_count": 10
     },
     {
-      "nexus_mod_id": 197869,
-      "nexus_file_id": 836634,
-      "archive": "SLOPPY Spider Webs - 2k 1.1.1 197869 1.1.1 2026-11-11T09-34Z gbrZ4yX9u.zip",
-      "archive_sha256": "804EA24DEF2D81E0B8F32DE1B291592EBB0FF609E8D655E0BE2C5AC44B008E5F",
-      "archive_size": 110337970,
-      "label": "SLOPPY Spider Webs - 2k 1.1.1 197869 1.1.1 2026-11-11T09-34Z gbrZ4yX9u",
-      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/197869?tab=files&file_id=836634",
-      "asset_count": 78
+      "nexus_mod_id": 91291,
+      "nexus_file_id": 388433,
+      "archive": "Vanilla Ice Adjusted-91291-1-1-1684172450.7z",
+      "archive_sha256": "A12E77443D697055B27492C42D4A08393177B8A2563D5715F5AA033A2B3A1E5B",
+      "archive_size": 9589119,
+      "label": "Vanilla Ice Adjusted-91291-1-1-1684172450",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/91291?tab=files&file_id=388433",
+      "asset_count": 422
+    },
+    {
+      "nexus_mod_id": 4423,
+      "nexus_file_id": 58810,
+      "archive": "Main File v4.0-4423-4-0.7z",
+      "archive_sha256": "638F65D0BAB985CCFB26DA6CE5D4619914AA701FC75DE25691472F0F4761829A",
+      "archive_size": 24892870,
+      "label": "Main File v4.0-4423-4-0",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/4423?tab=files&file_id=58810",
+      "asset_count": 12
+    },
+    {
+      "nexus_mod_id": 145295,
+      "nexus_file_id": 667359,
+      "archive": "Skyking Potent Potables - No ENB Glow-145295-1-4-1758299582.7z",
+      "archive_sha256": "E340C64C78E2296CB55FA3010BC26228C756E0EE5E45B243F3D2FD2683D59640",
+      "archive_size": 1080914,
+      "label": "Skyking Potent Potables - No ENB Glow-145295-1-4-1758299582",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/145295?tab=files&file_id=667359",
+      "asset_count": 120
+    },
+    {
+      "nexus_mod_id": 145295,
+      "nexus_file_id": 667357,
+      "archive": "Skyking Potent Potables - Potions and Poisons 2k-145295-1-4-1758299273.7z",
+      "archive_sha256": "E9BBD373A7EA2A84C2FFE2B23589F33B96041794B9D0324414B68839AA8F3AD9",
+      "archive_size": 312939693,
+      "label": "Skyking Potent Potables - Potions and Poisons 2k-145295-1-4-1758299273",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/145295?tab=files&file_id=667357",
+      "asset_count": 83
+    },
+    {
+      "nexus_mod_id": 23552,
+      "nexus_file_id": 103767,
+      "archive": "Skyrim 3D Furniture-23552-1-9-0-1566328633.7z",
+      "archive_sha256": "FAC2B57141420D5E9FF160A3CED360A7B37F6C5BA4F4326DC3369B58B97DC639",
+      "archive_size": 553902326,
+      "label": "Skyrim 3D Furniture-23552-1-9-0-1566328633",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/23552?tab=files&file_id=103767",
+      "asset_count": 237
+    },
+    {
+      "nexus_mod_id": 4247,
+      "nexus_file_id": 51741,
+      "archive": "Spanish signs - Letreros legendarios-4247-1-6FIX.rar",
+      "archive_sha256": "B31D3EF7F2E920C21F93445903028D0CE88C1BFFE66C019B5C8CF5329B586542",
+      "archive_size": 140015847,
+      "label": "Spanish signs - Letreros legendarios-4247-1-6FIX",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/4247?tab=files&file_id=51741",
+      "asset_count": 50
     }
   ]
 }
