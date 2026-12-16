@@ -13,7 +13,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.0.0"
+LAUNCHER_VERSION = "1.1.0"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 from PIL import Image, ImageTk, ImageDraw
