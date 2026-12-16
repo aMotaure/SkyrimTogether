@@ -13,38 +13,66 @@ def scan_downloads(
     *,
     progress_cb=None,
 ) -> dict[tuple[int, int], Path]:
-    """Busca archivos en la carpeta que coincidan por hash con los del pack.
+    """Busca archivos en la carpeta que coincidan con los del pack.
 
+    Primero busca por nombre exacto + tamaño, luego verifica SHA-256.
     Retorna {(mod_id, file_id): path} para los encontrados.
     """
     found: dict[tuple[int, int], Path] = {}
     if not folder.is_dir():
         return found
 
-    expected: dict[str, SourceArchive] = {}
+    by_name: dict[str, SourceArchive] = {}
     for s in manifest.sources:
-        expected[s.archive_sha256.upper()] = s
+        by_name[s.archive.lower()] = s
 
-    if not expected:
+    if not by_name:
         return found
 
-    files = [f for f in folder.iterdir() if f.is_file()]
-    total = len(files)
+    pending = dict(by_name)
+    total = len(pending)
 
-    for i, f in enumerate(files):
-        if not expected:
-            break
-        try:
-            h = sha256_file(f)
-        except OSError:
+    for i, (name_lower, src) in enumerate(list(pending.items())):
+        candidate = folder / src.archive
+        if not candidate.is_file():
+            if progress_cb:
+                progress_cb(i + 1, total)
             continue
-        if h in expected:
-            src = expected.pop(h)
-            found[(src.nexus_mod_id, src.nexus_file_id)] = f
+        if candidate.stat().st_size != src.archive_size:
+            if progress_cb:
+                progress_cb(i + 1, total)
+            continue
+        try:
+            h = sha256_file(candidate)
+        except OSError:
+            if progress_cb:
+                progress_cb(i + 1, total)
+            continue
+        if h.upper() == src.archive_sha256.upper():
+            found[(src.nexus_mod_id, src.nexus_file_id)] = candidate
+            del pending[name_lower]
 
         if progress_cb:
             progress_cb(i + 1, total)
 
+    return found
+
+
+def scan_multiple_folders(
+    folders: list[Path],
+    manifest: PackManifest,
+    *,
+    progress_cb=None,
+) -> dict[tuple[int, int], Path]:
+    """Busca archivos del pack en varias carpetas, prioridad por orden."""
+    found: dict[tuple[int, int], Path] = {}
+    for folder in folders:
+        if not folder.is_dir():
+            continue
+        sub_found = scan_downloads(folder, manifest, progress_cb=progress_cb)
+        for key, path in sub_found.items():
+            if key not in found:
+                found[key] = path
     return found
 
 

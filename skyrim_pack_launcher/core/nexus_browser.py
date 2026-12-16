@@ -1,0 +1,231 @@
+"""Automatizacion de Nexus Mods via Selenium — click en Slow Download."""
+from __future__ import annotations
+
+import time
+import logging
+from pathlib import Path
+from typing import Callable
+
+log = logging.getLogger(__name__)
+
+_SELENIUM_OK = False
+try:
+    from selenium import webdriver
+    from selenium.webdriver.chrome.options import Options
+    from selenium.webdriver.chrome.service import Service
+    from selenium.common.exceptions import (
+        TimeoutException, WebDriverException,
+    )
+    try:
+        from webdriver_manager.chrome import ChromeDriverManager
+        _SELENIUM_OK = True
+    except ImportError:
+        pass
+except ImportError:
+    pass
+
+
+def is_available() -> bool:
+    return _SELENIUM_OK
+
+
+class NexusBrowser:
+    """Controla Chrome para descargar desde Nexus Mods."""
+
+    def __init__(
+        self,
+        download_dir: Path,
+        on_status: Callable[[str], None] | None = None,
+        on_login_needed: Callable[[], bool] | None = None,
+    ):
+        self._download_dir = download_dir
+        self._on_status = on_status
+        self._on_login_needed = on_login_needed
+        self._driver = None
+        self._logged_in = False
+        self._cookies_dismissed = False
+
+    def _status(self, msg: str) -> None:
+        if self._on_status:
+            self._on_status(msg)
+        log.info(msg)
+
+    def start(self) -> bool:
+        if not _SELENIUM_OK:
+            self._status("Selenium no disponible")
+            return False
+        try:
+            opts = Options()
+            opts.add_argument("--start-maximized")
+            opts.add_argument("--no-sandbox")
+            opts.add_argument("--disable-dev-shm-usage")
+            opts.add_experimental_option("prefs", {
+                "download.default_directory": str(self._download_dir),
+                "download.prompt_for_download": False,
+            })
+            opts.add_experimental_option("excludeSwitches", ["enable-logging"])
+
+            service = Service(ChromeDriverManager().install())
+            self._driver = webdriver.Chrome(service=service, options=opts)
+            self._status("Navegador iniciado")
+            return True
+        except WebDriverException as e:
+            self._status(f"No se pudo iniciar Chrome: {e}")
+            return False
+        except Exception as e:
+            self._status(f"Error al iniciar navegador: {e}")
+            return False
+
+    def close(self) -> None:
+        if self._driver:
+            try:
+                self._driver.quit()
+            except Exception:
+                pass
+            self._driver = None
+
+    def _dismiss_cookies(self) -> None:
+        if self._cookies_dismissed:
+            return
+        try:
+            self._driver.execute_script(
+                "if(typeof cmpmngr!=='undefined'){"
+                "cmpmngr.setAllPurposes(false);"
+                "cmpmngr.setAllVendors(false);"
+                "cmpmngr.setConsent(0);}"
+            )
+            self._cookies_dismissed = True
+        except Exception:
+            pass
+
+    def _handle_login(self) -> bool:
+        if self._logged_in:
+            return True
+
+        js_check = """
+            var u = window.location.href.toLowerCase();
+            if (u.indexOf('users.nexusmods.com') >= 0
+                || u.indexOf('signin') >= 0
+                || u.indexOf('login') >= 0) return true;
+            function checkShadow(root) {
+                var t = root.innerHTML || '';
+                if (t.indexOf('YOU NEED AN ACCOUNT') >= 0) return true;
+                var ch = root.querySelectorAll('*');
+                for (var i = 0; i < ch.length; i++) {
+                    if (ch[i].shadowRoot && checkShadow(ch[i].shadowRoot)) return true;
+                }
+                return false;
+            }
+            if (document.body && document.body.innerText.indexOf('YOU NEED AN ACCOUNT') >= 0) return true;
+            var hosts = document.querySelectorAll('*');
+            for (var i = 0; i < hosts.length; i++) {
+                if (hosts[i].shadowRoot && checkShadow(hosts[i].shadowRoot)) return true;
+            }
+            return false;
+        """
+        needs = False
+        for _ in range(5):
+            needs = self._driver.execute_script(js_check)
+            if needs:
+                break
+            time.sleep(1)
+
+        if not needs:
+            self._logged_in = True
+            return True
+
+        if self._on_login_needed:
+            self._status("Inicia sesion en Nexus en el navegador abierto")
+            user_logged_in = self._on_login_needed()
+            if user_logged_in:
+                self._logged_in = True
+                return True
+        return False
+
+    def download_file(self, nexus_url: str, label: str) -> bool:
+        if not self._driver:
+            return False
+
+        try:
+            self._status(f"Abriendo: {label}")
+            self._driver.get(nexus_url)
+            time.sleep(3)
+
+            if not self._cookies_dismissed:
+                self._dismiss_cookies()
+                time.sleep(1)
+                self._driver.get(nexus_url)
+                time.sleep(4)
+
+            if not self._handle_login():
+                self._status(f"Sin login — descarga manual: {label}")
+                return False
+
+            if not self._click_slow_download():
+                self._status(f"No se encontro Slow Download: {label}")
+                return False
+
+            time.sleep(3)
+            if self._needs_redirect_login():
+                self._logged_in = False
+                if not self._handle_login():
+                    self._status(f"Sin login — descarga manual: {label}")
+                    return False
+                self._driver.get(nexus_url)
+                time.sleep(4)
+                if not self._click_slow_download():
+                    return False
+                time.sleep(3)
+
+            self._status(f"Descarga iniciada: {label}")
+            return True
+
+        except TimeoutException:
+            self._status(f"Timeout: {label}")
+            return False
+        except WebDriverException as e:
+            self._status(f"Error navegador: {e}")
+            return False
+        except Exception as e:
+            self._status(f"Error: {e}")
+            return False
+
+    def _needs_redirect_login(self) -> bool:
+        try:
+            return self._driver.execute_script(
+                "var u = window.location.href.toLowerCase();"
+                "return u.indexOf('users.nexusmods.com') >= 0"
+                " || u.indexOf('signin') >= 0"
+                " || u.indexOf('login') >= 0"
+                " || u.indexOf('myaccount') >= 0;"
+            )
+        except Exception:
+            return False
+
+    def _click_slow_download(self) -> bool:
+        js = """
+            function search(root) {
+                var els = root.querySelectorAll('a, button');
+                for (var i = 0; i < els.length; i++) {
+                    var t = (els[i].innerText || els[i].textContent || '').trim().toLowerCase();
+                    if (t === 'slow download') { els[i].click(); return true; }
+                }
+                var children = root.querySelectorAll('*');
+                for (var i = 0; i < children.length; i++) {
+                    if (children[i].shadowRoot && search(children[i].shadowRoot)) return true;
+                }
+                return false;
+            }
+            if (search(document)) return true;
+            var hosts = document.querySelectorAll('*');
+            for (var i = 0; i < hosts.length; i++) {
+                if (hosts[i].shadowRoot && search(hosts[i].shadowRoot)) return true;
+            }
+            return false;
+        """
+        for _ in range(10):
+            if self._driver.execute_script(js):
+                self._status("Click en Slow Download")
+                return True
+            time.sleep(1.5)
+        return False

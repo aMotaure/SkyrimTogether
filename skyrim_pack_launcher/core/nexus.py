@@ -87,3 +87,224 @@ def watch_download_folder(
         except OSError:
             continue
     return None
+
+
+import time
+import threading
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Callable
+
+
+class QueueState(Enum):
+    IDLE = auto()
+    DOWNLOADING = auto()
+    PAUSED = auto()
+    DONE = auto()
+    CANCELLED = auto()
+
+
+@dataclass
+class DownloadProgress:
+    current_index: int
+    total: int
+    current_source: SourceArchive | None
+    state: QueueState
+    message: str
+
+
+class NexusDownloadQueue:
+    """Cola de descargas desde Nexus: abre página, monitoriza carpeta, valida SHA-256."""
+
+    def __init__(
+        self,
+        sources: list[SourceArchive],
+        download_folder: Path,
+        tracker: DownloadTracker,
+        on_progress: Callable[[DownloadProgress], None] | None = None,
+        on_file_ready: Callable[[SourceArchive, Path], None] | None = None,
+        on_done: Callable[[list[SourceArchive], list[SourceArchive]], None] | None = None,
+        on_login_needed: Callable[[], bool] | None = None,
+        poll_interval: float = 2.0,
+        auto_click: bool = True,
+    ):
+        self._sources = sources
+        self._folder = download_folder
+        self._tracker = tracker
+        self._on_progress = on_progress
+        self._on_file_ready = on_file_ready
+        self._on_done = on_done
+        self._on_login_needed = on_login_needed
+        self._poll = poll_interval
+        self._auto_click = auto_click
+        self._state = QueueState.IDLE
+        self._cancelled = False
+        self._paused = False
+        self._thread: threading.Thread | None = None
+        self._completed: list[SourceArchive] = []
+        self._failed: list[SourceArchive] = []
+        self._browser = None
+
+    @property
+    def state(self) -> QueueState:
+        return self._state
+
+    def start(self) -> None:
+        self._cancelled = False
+        self._paused = False
+        self._state = QueueState.DOWNLOADING
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def cancel(self) -> None:
+        self._cancelled = True
+
+    def pause(self) -> None:
+        self._paused = True
+
+    def resume(self) -> None:
+        self._paused = False
+
+    def _emit(self, idx: int, src: SourceArchive | None, msg: str) -> None:
+        if self._on_progress:
+            self._on_progress(DownloadProgress(
+                current_index=idx,
+                total=len(self._sources),
+                current_source=src,
+                state=self._state,
+                message=msg,
+            ))
+
+    def _init_browser(self) -> None:
+        if not self._auto_click:
+            return
+        try:
+            from .nexus_browser import NexusBrowser, is_available
+            if not is_available():
+                self._emit(0, None, "Selenium no disponible — descargas manuales")
+                return
+            self._browser = NexusBrowser(
+                download_dir=self._folder,
+                on_status=lambda msg: self._emit(0, None, msg),
+                on_login_needed=self._on_login_needed,
+            )
+            if not self._browser.start():
+                self._emit(0, None, "Cierra Chrome para auto-descarga. Modo manual activado.")
+                self._browser = None
+        except Exception:
+            self._browser = None
+
+    def _run(self) -> None:
+        self._init_browser()
+
+        try:
+            for i, source in enumerate(self._sources):
+                if self._cancelled:
+                    self._state = QueueState.CANCELLED
+                    self._emit(i, source, "Cancelado por el usuario")
+                    break
+
+                if self._tracker.is_verified(source):
+                    self._completed.append(source)
+                    continue
+
+                existing = watch_download_folder(self._folder, source)
+                if existing:
+                    self._tracker.mark_verified(source, existing)
+                    self._completed.append(source)
+                    if self._on_file_ready:
+                        self._on_file_ready(source, existing)
+                    self._emit(i + 1, source, f"Ya descargado: {source.label}")
+                    continue
+
+                self._tracker.mark_pending(source)
+                size_mb = source.archive_size / 1024 / 1024
+
+                auto_ok = False
+                if self._browser:
+                    self._emit(i, source, f"[{i+1}/{len(self._sources)}] Auto-descarga: {source.label}")
+                    auto_ok = self._browser.download_file(source.nexus_url, source.label)
+
+                if not auto_ok:
+                    self._emit(i, source, f"Abriendo Nexus: {source.label}")
+                    open_nexus_page(source)
+                    self._emit(
+                        i, source,
+                        f"[{i+1}/{len(self._sources)}] Pulsa Slow Download: {source.label} ({size_mb:.1f} MB)",
+                    )
+
+                found = self._wait_for_file(source, i)
+
+                if self._cancelled:
+                    self._state = QueueState.CANCELLED
+                    self._emit(i, source, "Cancelado por el usuario")
+                    break
+
+                if found:
+                    self._tracker.mark_verified(source, found)
+                    self._completed.append(source)
+                    if self._on_file_ready:
+                        self._on_file_ready(source, found)
+                    self._emit(i + 1, source, f"Verificado: {source.label}")
+                else:
+                    self._failed.append(source)
+                    self._emit(i, source, f"No se encontro: {source.label}")
+
+            if not self._cancelled:
+                self._state = QueueState.DONE
+                self._emit(len(self._sources), None, "Cola completada")
+
+            if self._on_done:
+                self._on_done(self._completed, self._failed)
+        finally:
+            if self._browser:
+                self._browser.close()
+                self._browser = None
+
+    def _wait_for_file(self, source: SourceArchive, idx: int) -> Path | None:
+        max_wait = 1800  # 30 minutos max por archivo
+        elapsed = 0.0
+        while elapsed < max_wait:
+            if self._cancelled:
+                return None
+
+            while self._paused and not self._cancelled:
+                self._state = QueueState.PAUSED
+                self._emit(idx, source, f"Pausado — {source.label}")
+                time.sleep(1)
+            if self._cancelled:
+                return None
+            self._state = QueueState.DOWNLOADING
+
+            result = watch_download_folder(self._folder, source)
+            if result:
+                return result
+
+            partial = self._check_partial(source)
+            if partial:
+                pct = partial * 100 / source.archive_size
+                self._emit(
+                    idx, source,
+                    f"[{idx+1}/{len(self._sources)}] Descargando {source.label}: {pct:.0f}%",
+                )
+
+            time.sleep(self._poll)
+            elapsed += self._poll
+
+        return None
+
+    def _check_partial(self, source: SourceArchive) -> int | None:
+        """Detecta descarga parcial por nombre similar y tamaño creciente."""
+        stem = Path(source.archive).stem.lower()
+        for f in self._folder.iterdir():
+            if not f.is_file():
+                continue
+            fname = f.name.lower()
+            if stem[:20] in fname or fname.endswith(".part") or fname.endswith(".crdownload"):
+                try:
+                    size = f.stat().st_size
+                    if 0 < size < source.archive_size:
+                        return size
+                except OSError:
+                    pass
+        return None

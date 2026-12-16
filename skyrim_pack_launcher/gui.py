@@ -20,7 +20,7 @@ from PIL import Image, ImageTk, ImageDraw
 
 from .core.config import load_pack, PackManifest
 from .core.detector import detect_skyrim, GameInfo
-from .core.importer import scan_downloads
+from .core.importer import scan_downloads, scan_multiple_folders
 from .core.installer import (
     install_pack, simulate_install, GameRunningError, CancelledError,
 )
@@ -29,7 +29,8 @@ from .core.launcher import (
     find_together_exe, launch_together, validate_together_exe,
     TOGETHER_GUIDE,
 )
-from .core.nexus import DownloadTracker, open_nexus_page
+from .core.nexus import DownloadTracker, open_nexus_page, NexusDownloadQueue, watch_download_folder
+from .mod_catalog import get_mod_info, get_categories_with_mods
 from .core.safety import is_game_process_running
 from .core.verifier import verify_pack, repair_pack, revert_pack
 
@@ -792,13 +793,14 @@ class LauncherApp:
         )
         self.lbl_selected.pack(side="left", padx=(8, 0))
 
-        tk.Button(
-            action_row, text="  INSTALAR SELECCIÓN  ",
+        self.btn_download_install = tk.Button(
+            action_row, text="  DESCARGAR E INSTALAR  ",
             font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["accent"],
             activeforeground=PAL["bg"], activebackground=PAL["warning"],
             bd=0, cursor="hand2", padx=10, pady=4,
-            command=self._cmd_install_selected,
-        ).pack(side="right")
+            command=self._cmd_download_and_install,
+        )
+        self.btn_download_install.pack(side="right")
 
         self.mod_search = tk.StringVar()
         search_row = tk.Frame(page, bg=PAL["panel"])
@@ -893,89 +895,146 @@ class LauncherApp:
             ).pack(padx=12, pady=20)
             return
 
+        search = self.mod_search.get().strip().casefold()
+        categories = get_categories_with_mods(list(self._mod_groups.keys()))
+
         ROW_EVEN = PAL["bg"]
         ROW_ODD = "#0F1A28"
+        row_idx = 0
 
-        for idx, mod_id in enumerate(self._mod_groups):
-            label = self._mod_labels[mod_id]
-            if self.mod_search.get().strip().casefold() not in label.casefold():
+        for cat_name, mod_ids in categories:
+            visible_in_cat = []
+            for mod_id in mod_ids:
+                info = get_mod_info(mod_id)
+                label = self._mod_labels.get(mod_id, info.name)
+                searchable = f"{info.name} {info.description} {info.category} {label}".casefold()
+                if search and search not in searchable:
+                    continue
+                visible_in_cat.append(mod_id)
+
+            if not visible_in_cat:
                 continue
-            sources = self._mod_groups[mod_id]
-            n_files = len(sources)
-            row_bg = ROW_EVEN if idx % 2 == 0 else ROW_ODD
 
-            row = tk.Frame(
-                self.mod_list_inner, bg=row_bg,
-                padx=6, pady=3,
-            )
-            row.pack(fill="x")
-
-            cb = tk.Checkbutton(
-                row, variable=self._mod_vars[mod_id],
-                bg=row_bg, activebackground=row_bg,
-                selectcolor=row_bg, fg=PAL["primary"],
-                activeforeground=PAL["primary"],
-                bd=0, highlightthickness=0,
-                command=self._update_selected_count,
-            )
-            cb.pack(side="left")
-
-            info = label
-            if n_files > 1:
-                info += f"  ({n_files} archivos)"
-
-            name_lbl = tk.Label(
-                row, text=info,
-                font=(F_UI, 9), fg=PAL["text"], bg=row_bg,
-                anchor="w", cursor="hand2",
-            )
-            name_lbl.pack(side="left", fill="x", expand=True, padx=(4, 0))
-            name_lbl.bind(
-                "<Button-1>",
-                lambda _, v=self._mod_vars[mod_id]: (
-                    v.set(not v.get()), self._update_selected_count()
-                ),
-            )
-
-            n_assets = sum(s.asset_count for s in sources)
+            cat_header = tk.Frame(self.mod_list_inner, bg=PAL["panel"], pady=2)
+            cat_header.pack(fill="x")
             tk.Label(
-                row, text=f"{n_assets}",
-                font=(F_UI, 7), fg=PAL["muted"], bg=row_bg,
-            ).pack(side="right", padx=(4, 2))
+                cat_header, text=f"  {cat_name.upper()}",
+                font=(F_UI, 7, "bold"), fg=PAL["accent"], bg=PAL["panel"],
+                anchor="w",
+            ).pack(side="left", fill="x")
 
-            url = (
-                f"https://www.nexusmods.com/skyrimspecialedition/mods/{mod_id}"
-                f"?tab=files&file_id={sources[0].nexus_file_id}"
-            )
-            link = tk.Label(
-                row, text="Nexus",
-                font=(F_UI, 7, "underline"), fg=PAL["primary"],
-                bg=row_bg, cursor="hand2",
-            )
-            link.pack(side="right", padx=(0, 4))
-            link.bind("<Button-1>", lambda _, u=url: self._open_url(u))
+            for mod_id in visible_in_cat:
+                info = get_mod_info(mod_id)
+                sources = self._mod_groups[mod_id]
+                row_bg = ROW_EVEN if row_idx % 2 == 0 else ROW_ODD
+                row_idx += 1
 
-            def _hover_in(e: tk.Event, r: tk.Frame = row) -> None:
-                for w in [r] + list(r.winfo_children()):
-                    try:
-                        w.configure(bg=PAL["border"])
-                    except Exception:
-                        pass
+                row = tk.Frame(self.mod_list_inner, bg=row_bg, padx=6, pady=2)
+                row.pack(fill="x")
 
-            def _hover_out(
-                e: tk.Event, r: tk.Frame = row, bg: str = row_bg
-            ) -> None:
-                for w in [r] + list(r.winfo_children()):
-                    try:
-                        w.configure(bg=bg)
-                    except Exception:
-                        pass
+                cb = tk.Checkbutton(
+                    row, variable=self._mod_vars[mod_id],
+                    bg=row_bg, activebackground=row_bg,
+                    selectcolor=row_bg, fg=PAL["primary"],
+                    activeforeground=PAL["primary"],
+                    bd=0, highlightthickness=0,
+                    command=self._update_selected_count,
+                )
+                cb.pack(side="left", anchor="n", pady=2)
 
-            row.bind("<Enter>", _hover_in)
-            row.bind("<Leave>", _hover_out)
-            for child in row.winfo_children():
-                child.bind("<Enter>", _hover_in)
-                child.bind("<Leave>", _hover_out)
+                text_frame = tk.Frame(row, bg=row_bg)
+                text_frame.pack(side="left", fill="x", expand=True, padx=(4, 0))
+
+                name_lbl = tk.Label(
+                    text_frame, text=info.name,
+                    font=(F_UI, 9, "bold"), fg=PAL["text"], bg=row_bg,
+                    anchor="w", cursor="hand2",
+                )
+                name_lbl.pack(anchor="w")
+                name_lbl.bind(
+                    "<Button-1>",
+                    lambda _, v=self._mod_vars[mod_id]: (
+                        v.set(not v.get()), self._update_selected_count()
+                    ),
+                )
+
+                desc_lbl = tk.Label(
+                    text_frame, text=info.description,
+                    font=(F_UI, 8), fg=PAL["muted"], bg=row_bg,
+                    anchor="w", cursor="hand2",
+                )
+                desc_lbl.pack(anchor="w")
+                desc_lbl.bind(
+                    "<Button-1>",
+                    lambda _, v=self._mod_vars[mod_id]: (
+                        v.set(not v.get()), self._update_selected_count()
+                    ),
+                )
+
+                right_frame = tk.Frame(row, bg=row_bg)
+                right_frame.pack(side="right", anchor="n", pady=2)
+
+                n_assets = sum(s.asset_count for s in sources)
+                n_files = len(sources)
+                size_mb = sum(s.archive_size for s in sources) / 1024 / 1024
+                detail = f"{size_mb:.0f} MB · {n_assets} tex"
+                if n_files > 1:
+                    detail += f" · {n_files} arch"
+
+                tk.Label(
+                    right_frame, text=detail,
+                    font=(F_UI, 7), fg=PAL["muted"], bg=row_bg,
+                ).pack(anchor="e")
+
+                url = (
+                    f"https://www.nexusmods.com/skyrimspecialedition/mods/{mod_id}"
+                    f"?tab=files&file_id={sources[0].nexus_file_id}"
+                )
+                link = tk.Label(
+                    right_frame, text="Nexus",
+                    font=(F_UI, 7, "underline"), fg=PAL["primary"],
+                    bg=row_bg, cursor="hand2",
+                )
+                link.pack(anchor="e")
+                link.bind("<Button-1>", lambda _, u=url: self._open_url(u))
+
+                def _hover_in(e: tk.Event, r: tk.Frame = row) -> None:
+                    for w in [r] + list(r.winfo_children()):
+                        try:
+                            w.configure(bg=PAL["border"])
+                        except Exception:
+                            pass
+                        if isinstance(w, tk.Frame):
+                            for ww in w.winfo_children():
+                                try:
+                                    ww.configure(bg=PAL["border"])
+                                except Exception:
+                                    pass
+
+                def _hover_out(
+                    e: tk.Event, r: tk.Frame = row, bg: str = row_bg
+                ) -> None:
+                    for w in [r] + list(r.winfo_children()):
+                        try:
+                            w.configure(bg=bg)
+                        except Exception:
+                            pass
+                        if isinstance(w, tk.Frame):
+                            for ww in w.winfo_children():
+                                try:
+                                    ww.configure(bg=bg)
+                                except Exception:
+                                    pass
+
+                row.bind("<Enter>", _hover_in)
+                row.bind("<Leave>", _hover_out)
+                for child in row.winfo_children():
+                    child.bind("<Enter>", _hover_in)
+                    child.bind("<Leave>", _hover_out)
+                    if isinstance(child, tk.Frame):
+                        for grandchild in child.winfo_children():
+                            grandchild.bind("<Enter>", _hover_in)
+                            grandchild.bind("<Leave>", _hover_out)
 
     def _update_selected_count(self) -> None:
         n = sum(1 for v in self._mod_vars.values() if v.get())
@@ -1039,65 +1098,160 @@ class LauncherApp:
         for url in urls:
             self._open_url(url)
 
-    def _cmd_install_selected(self) -> None:
+    def _cmd_download_and_install(self) -> None:
         if not self._check_ready():
             return
         selected = self._selected_sources()
         if not selected:
             messagebox.showinfo("Instalar", "No hay mods seleccionados.")
             return
+        if getattr(self, "_download_queue", None) and self._download_queue.state.name == "DOWNLOADING":
+            self._download_queue.cancel()
+            self.btn_download_install.configure(text="  DESCARGAR E INSTALAR  ")
+            self._reset_progress()
+            return
+
         keys = {(s.nexus_mod_id, s.nexus_file_id) for s in selected}
         assets = [asset for asset in self.manifest.assets if asset.source_key in keys]
         selection = replace(
             self.manifest, sources=selected, assets=assets,
             asset_count=len(assets), archive_count=len(selected),
         )
-        if getattr(self, "_preparing_pack", False):
-            return
-        self._preparing_pack = True
-        self._set_progress(0, 1, "Buscando archivos del pack…")
-        folder = self._pack_dir
+        self._current_selection = selection
 
-        def scan():
+        self._set_progress(0, 1, "Escaneando archivos existentes…")
+        search_folders = []
+        seen = set()
+        for f in [self.downloads_path, self._pack_dir, Path.home() / "Downloads"]:
+            key = str(f).lower()
+            if key not in seen and f.is_dir():
+                seen.add(key)
+                search_folders.append(f)
+
+        def scan_and_queue():
             try:
-                found = scan_downloads(folder, selection)
+                found = scan_multiple_folders(search_folders, selection)
             except OSError as error:
-                self.root.after(0, self._pack_scan_failed, str(error))
+                self.root.after(0, lambda: self._download_scan_failed(str(error)))
                 return
-            self.root.after(0, self._finish_pack_scan, selection, found)
+            self.root.after(0, lambda: self._start_download_queue(selection, found))
 
-        self._run_threaded(scan)
+        self._run_threaded(scan_and_queue)
 
-    def _pack_scan_failed(self, error: str) -> None:
-        self._preparing_pack = False
+    def _download_scan_failed(self, error: str) -> None:
         self._reset_progress()
         messagebox.showerror("Descargas", error)
 
-    def _finish_pack_scan(self, selection, found) -> None:
-        self._preparing_pack = False
-        self._reset_progress()
+    def _start_download_queue(self, selection, found: dict) -> None:
         self.archives.update(found)
         selected = selection.sources
         missing = [
             s for s in selected
             if (s.nexus_mod_id, s.nexus_file_id) not in found
         ]
-        if missing:
-            names = "\n".join(f"  - {s.label}" for s in missing[:8])
-            extra = (
-                f"\n  ... y {len(missing) - 8} mas" if len(missing) > 8 else ""
-            )
-            if messagebox.askyesno(
-                "Descargar desde Nexus",
-                f"Verificados: {len(found)}/{len(selected)}. Faltan {len(missing)}:\n{names}{extra}\n\n"
-                f"Guarda las descargas en {self.downloads_path}.\n"
-                "Cuando terminen, pulsa Preparar / instalar selección de nuevo.\n\n"
-                "¿Abrir las páginas de los archivos pendientes?",
-            ):
-                for source in missing:
-                    open_nexus_page(source)
+
+        if not missing:
+            self._reset_progress()
+            self._all_downloaded(selection, found)
             return
 
+        total_mb = sum(s.archive_size for s in missing) / 1024 / 1024
+        names = "\n".join(f"  - {s.label}" for s in missing[:6])
+        extra = f"\n  ... y {len(missing) - 6} mas" if len(missing) > 6 else ""
+
+        ok = messagebox.askyesno(
+            "Descargar desde Nexus",
+            f"Ya tienes {len(found)}/{len(selected)} archivos.\n"
+            f"Faltan {len(missing)} ({total_mb:.0f} MB):\n{names}{extra}\n\n"
+            "Se abrira un navegador para descargar automaticamente.\n"
+            "Si no tienes sesion, te pedira iniciar sesion en Nexus una vez.\n"
+            "Despues, pulsara «Slow Download» por ti en cada mod.\n\n"
+            f"Descargas van a: {self.downloads_path}\n\n"
+            "¿Comenzar?",
+        )
+        if not ok:
+            self._reset_progress()
+            return
+
+        tracker_path = Path.home() / ".skyrim_together_downloads.json"
+        tracker = DownloadTracker(tracker_path)
+        for src_key, path in found.items():
+            for s in selected:
+                if (s.nexus_mod_id, s.nexus_file_id) == src_key:
+                    tracker.mark_verified(s, path)
+                    break
+
+        self._download_queue = NexusDownloadQueue(
+            sources=missing,
+            download_folder=self.downloads_path,
+            tracker=tracker,
+            on_progress=lambda p: self.root.after(0, self._on_download_progress, p),
+            on_file_ready=lambda src, path: self.root.after(
+                0, self._on_file_downloaded, src, path
+            ),
+            on_done=lambda ok_list, fail_list: self.root.after(
+                0, self._on_downloads_done, selection, found, ok_list, fail_list
+            ),
+            on_login_needed=self._ask_nexus_login,
+        )
+
+        self.btn_download_install.configure(text="  CANCELAR DESCARGA  ")
+        self._download_queue.start()
+
+    def _ask_nexus_login(self) -> bool:
+        import threading
+        result = [False]
+        event = threading.Event()
+
+        def _ask():
+            r = messagebox.askyesno(
+                "Iniciar sesion en Nexus",
+                "Se ha abierto un navegador con Nexus Mods.\n\n"
+                "1. Inicia sesion en Nexus en ese navegador\n"
+                "2. Vuelve aqui y pulsa «Si»\n\n"
+                "Las descargas automaticas comenzaran despues.\n\n"
+                "¿Ya has iniciado sesion?",
+            )
+            result[0] = r
+            event.set()
+
+        self.root.after(0, _ask)
+        event.wait()
+        return result[0]
+
+    def _on_download_progress(self, progress) -> None:
+        self._set_progress(
+            progress.current_index, progress.total,
+            progress.message,
+        )
+
+    def _on_file_downloaded(self, source, path: Path) -> None:
+        self.archives[(source.nexus_mod_id, source.nexus_file_id)] = path
+        self._log(f"Descargado y verificado: {source.label}")
+
+    def _on_downloads_done(self, selection, found, completed, failed) -> None:
+        self.btn_download_install.configure(text="  DESCARGAR E INSTALAR  ")
+        self._reset_progress()
+
+        for src in completed:
+            key = (src.nexus_mod_id, src.nexus_file_id)
+            if key not in found:
+                vpath = watch_download_folder(self.downloads_path, src)
+                if vpath:
+                    found[key] = vpath
+
+        if failed:
+            names = "\n".join(f"  - {s.label}" for s in failed)
+            messagebox.showwarning(
+                "Descargas incompletas",
+                f"No se pudieron descargar {len(failed)} archivos:\n{names}\n\n"
+                "Puedes volver a pulsar el boton para reintentar.",
+            )
+            return
+
+        self._all_downloaded(selection, found)
+
+    def _all_downloaded(self, selection, found: dict) -> None:
         if is_game_process_running():
             messagebox.showwarning(
                 "Juego abierto",
@@ -1105,6 +1259,7 @@ class LauncherApp:
             )
             return
 
+        selected = selection.sources
         n_assets = sum(
             len(self.manifest.assets_for_source(
                 s.nexus_mod_id, s.nexus_file_id
@@ -1112,14 +1267,17 @@ class LauncherApp:
             for s in selected
         )
         ok = messagebox.askyesno(
-            "Confirmar",
-            f"Se instalaran {len(selected)} archivos ({n_assets} assets).\n"
-            "Tus archivos anteriores se conservan como backup.\n\nContinuar?",
+            "Confirmar instalacion",
+            f"Todos los archivos listos: {len(selected)} archivos ({n_assets} assets).\n"
+            "Tus archivos anteriores se conservan como backup.\n\nInstalar?",
         )
         if not ok:
             return
         self._cancelled = False
         self._run_threaded(self._do_install, selection, found)
+
+    def _cmd_install_selected(self) -> None:
+        self._cmd_download_and_install()
 
     def _pack_btn(self, text: str, fg: str, cmd: Callable, parent: tk.Frame) -> None:
         btn = tk.Button(
