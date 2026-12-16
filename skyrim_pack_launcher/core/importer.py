@@ -17,12 +17,15 @@ def scan_downloads(
     manifest: PackManifest,
     *,
     progress_cb=None,
+    unverified: set[tuple[int, int]] | None = None,
 ) -> dict[tuple[int, int], Path]:
     """Busca archivos en la carpeta que coincidan con los del pack.
 
-    Pasada 1: nombre exacto (sin check de tamaño) + SHA-256.
+    Pasada 1: nombre exacto. Si hash coincide → verificado. Si no → aceptado como versión diferente.
     Pasada 2: si quedan archivos sin encontrar, escanea TODOS los archivos
               con extensión válida y los identifica por SHA-256.
+
+    Si se pasa `unverified` (set), se le añaden las keys de archivos cuyo hash no coincide.
     """
     found: dict[tuple[int, int], Path] = {}
     if not folder.is_dir():
@@ -53,13 +56,18 @@ def scan_downloads(
                 if progress_cb:
                     progress_cb(done, total)
                 continue
+            key = (src.nexus_mod_id, src.nexus_file_id)
             if h.upper() == src.archive_sha256.upper():
-                found[(src.nexus_mod_id, src.nexus_file_id)] = candidate
+                found[key] = candidate
                 del pending_names[name_lower]
                 pending_hashes.pop(h.upper(), None)
-                log.info(f"SCAN: encontrado por nombre: {src.archive}")
+                log.info(f"SCAN: encontrado por nombre+hash: {src.archive}")
             else:
-                log.warning(f"SCAN: nombre coincide pero hash difiere: {src.archive}")
+                found[key] = candidate
+                del pending_names[name_lower]
+                if unverified is not None:
+                    unverified.add(key)
+                log.info(f"SCAN: encontrado por nombre (version diferente): {src.archive}")
         done += 1
         if progress_cb:
             progress_cb(done, total)
@@ -104,13 +112,14 @@ def scan_multiple_folders(
     manifest: PackManifest,
     *,
     progress_cb=None,
+    unverified: set[tuple[int, int]] | None = None,
 ) -> dict[tuple[int, int], Path]:
     """Busca archivos del pack en varias carpetas, prioridad por orden."""
     found: dict[tuple[int, int], Path] = {}
     for folder in folders:
         if not folder.is_dir():
             continue
-        sub_found = scan_downloads(folder, manifest, progress_cb=progress_cb)
+        sub_found = scan_downloads(folder, manifest, progress_cb=progress_cb, unverified=unverified)
         for key, path in sub_found.items():
             if key not in found:
                 found[key] = path

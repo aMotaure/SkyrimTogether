@@ -53,6 +53,7 @@ def extract_assets_from_archive(
     staging_dir: Path,
     *,
     progress_cb=None,
+    skip_hash_check: bool = False,
 ) -> tuple[list[tuple[Asset, Path]], list[tuple[Asset, str]]]:
     ext = archive_path.suffix.lower()
     staging_dir.mkdir(parents=True, exist_ok=True)
@@ -63,11 +64,11 @@ def extract_assets_from_archive(
 
     try:
         if ext == ".7z":
-            return _extract_7z(archive_path, entry_to_asset, staging_dir, progress_cb)
+            return _extract_7z(archive_path, entry_to_asset, staging_dir, progress_cb, skip_hash_check)
         elif ext == ".zip":
-            return _extract_zip(archive_path, entry_to_asset, staging_dir, progress_cb)
+            return _extract_zip(archive_path, entry_to_asset, staging_dir, progress_cb, skip_hash_check)
         elif ext == ".rar":
-            return _extract_rar(archive_path, entry_to_asset, staging_dir, progress_cb)
+            return _extract_rar(archive_path, entry_to_asset, staging_dir, progress_cb, skip_hash_check)
         else:
             return [], [(a, f"formato no soportado: {ext}") for a in assets]
     except Exception as exc:
@@ -81,6 +82,7 @@ def _extract_7z(
     entry_to_asset: dict[str, Asset],
     staging_dir: Path,
     progress_cb,
+    skip_hash_check: bool = False,
 ) -> tuple[list[tuple[Asset, Path]], list[tuple[Asset, str]]]:
     import py7zr
 
@@ -126,10 +128,11 @@ def _extract_7z(
                     errors.append((asset, "no se pudo extraer"))
                     continue
                 data = extracted_file.read_bytes()
-                actual_sha = sha256_bytes(data)
-                if actual_sha.upper() != asset.sha256.upper():
-                    errors.append((asset, f"hash no coincide: esperado {asset.sha256[:12]}…, obtenido {actual_sha[:12]}…"))
-                    continue
+                if not skip_hash_check:
+                    actual_sha = sha256_bytes(data)
+                    if actual_sha.upper() != asset.sha256.upper():
+                        errors.append((asset, f"hash no coincide: esperado {asset.sha256[:12]}…, obtenido {actual_sha[:12]}…"))
+                        continue
                 valid, norm_path = validate_data_path(asset.data_path)
                 if not valid:
                     errors.append((asset, f"ruta no válida: {norm_path}"))
@@ -155,6 +158,7 @@ def _extract_zip(
     entry_to_asset: dict[str, Asset],
     staging_dir: Path,
     progress_cb,
+    skip_hash_check: bool = False,
 ) -> tuple[list[tuple[Asset, Path]], list[tuple[Asset, str]]]:
     ok: list[tuple[Asset, Path]] = []
     errors: list[tuple[Asset, str]] = []
@@ -175,10 +179,11 @@ def _extract_zip(
             except Exception as exc:
                 errors.append((asset, f"error leyendo del ZIP: {exc}"))
                 continue
-            actual_sha = sha256_bytes(data)
-            if actual_sha.upper() != asset.sha256.upper():
-                errors.append((asset, f"hash no coincide"))
-                continue
+            if not skip_hash_check:
+                actual_sha = sha256_bytes(data)
+                if actual_sha.upper() != asset.sha256.upper():
+                    errors.append((asset, f"hash no coincide"))
+                    continue
             valid, norm_path = validate_data_path(asset.data_path)
             if not valid:
                 errors.append((asset, f"ruta no válida: {norm_path}"))
@@ -200,6 +205,7 @@ def _extract_rar(
     entry_to_asset: dict[str, Asset],
     staging_dir: Path,
     progress_cb,
+    skip_hash_check: bool = False,
 ) -> tuple[list[tuple[Asset, Path]], list[tuple[Asset, str]]]:
     try:
         import rarfile
@@ -225,10 +231,11 @@ def _extract_rar(
             except Exception as exc:
                 errors.append((asset, f"error leyendo del RAR: {exc}"))
                 continue
-            actual_sha = sha256_bytes(data)
-            if actual_sha.upper() != asset.sha256.upper():
-                errors.append((asset, f"hash no coincide"))
-                continue
+            if not skip_hash_check:
+                actual_sha = sha256_bytes(data)
+                if actual_sha.upper() != asset.sha256.upper():
+                    errors.append((asset, f"hash no coincide"))
+                    continue
             valid, norm_path = validate_data_path(asset.data_path)
             if not valid:
                 errors.append((asset, f"ruta no válida: {norm_path}"))

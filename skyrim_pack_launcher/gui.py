@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.2.4"
+LAUNCHER_VERSION = "1.2.5"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -1155,7 +1155,9 @@ class LauncherApp:
                     checked += 1
                     self.root.after(0, lambda c=checked, t=count * len(search_folders):
                         self._set_progress(c, t, f"Verificando archivos {c}/{t}"))
-                found = scan_multiple_folders(search_folders, selection, progress_cb=progress)
+                unverified: set[tuple[int, int]] = set()
+                found = scan_multiple_folders(search_folders, selection, progress_cb=progress, unverified=unverified)
+                self._unverified_archives = unverified
                 self.root.after(0, self._finish_download_scan, selection, found)
             except Exception as error:
                 self.root.after(0, self._download_scan_failed, str(error))
@@ -1492,11 +1494,13 @@ class LauncherApp:
             # Fase 1: Validar archivos del pack
             self._show_install_phase("Fase 1/3 · Validando archivos...", PAL["primary"])
             self._set_progress(0, 1, "Buscando archivos del pack...")
+            unverified_base: set[tuple[int, int]] = set()
             found = scan_downloads(
                 self._pack_dir, self.manifest,
                 progress_cb=lambda c, t: self._set_progress(
                     c, t, f"Validando: {c}/{t}"
                 ),
+                unverified=unverified_base,
             )
             self.archives.update(found)
 
@@ -1535,6 +1539,7 @@ class LauncherApp:
                     c, t, f"Instalando: {f} ({c}/{t})"
                 ),
                 cancel_check=lambda: self._cancelled,
+                unverified=unverified_base if unverified_base else None,
             )
             self.journal = journal
 
@@ -1758,6 +1763,7 @@ class LauncherApp:
                 arc, staging,
                 progress_cb=lambda f, c, t: self._set_progress(c, t, f"{f}: {c}/{t}"),
                 cancel_check=lambda: self._cancelled,
+                unverified=getattr(self, '_unverified_archives', None),
             )
             self.journal = journal
             self.root.after(0, self._refresh_status)

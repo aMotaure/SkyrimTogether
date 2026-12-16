@@ -89,15 +89,17 @@ def install_pack(
     progress_cb: Callable[[str, int, int], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
     confirm_replace: Callable[[Asset, str], bool] | None = None,
+    unverified: set[tuple[int, int]] | None = None,
 ) -> tuple[Journal, list[tuple[Asset, str]]]:
     """Instala el pack completo.
 
     Args:
-        archives: {(mod_id, file_id): path_archivo} de archivos verificados
+        archives: {(mod_id, file_id): path_archivo}
         staging_dir: carpeta temporal para extracción
         progress_cb: (fase, actual, total)
         cancel_check: retorna True si el usuario canceló
         confirm_replace: pide confirmación para reemplazar archivo ajeno
+        unverified: keys de archivos cuyo hash no coincide (versión diferente)
 
     Returns:
         (journal, errores)
@@ -136,8 +138,10 @@ def install_pack(
         if progress_cb:
             progress_cb("extrayendo", installed, total)
 
+        skip_hash = unverified is not None and key in unverified
         ok_extracted, extract_errors = extract_assets_from_archive(
-            archive_path, assets_for_source, staging_dir
+            archive_path, assets_for_source, staging_dir,
+            skip_hash_check=skip_hash,
         )
         errors.extend(extract_errors)
 
