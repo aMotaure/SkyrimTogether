@@ -69,11 +69,15 @@ def open_nexus_page(source: SourceArchive) -> None:
 def watch_download_folder(
     folder: Path,
     source: SourceArchive,
+    *,
+    accept_by_name: bool = False,
 ) -> Path | None:
     """Busca el archivo esperado en la carpeta de descargas.
 
-    Verifica por hash, no solo por nombre (una descarga cancelada
-    con nombre final no se da por buena).
+    Con accept_by_name=False (default), solo acepta archivos cuyo hash
+    coincide exactamente. Con accept_by_name=True, tambien acepta un
+    archivo cuyo nombre coincide aunque el hash sea diferente (version
+    mas nueva del mod en Nexus).
     """
     candidate = folder / source.archive
     if candidate.is_file():
@@ -83,6 +87,10 @@ def watch_download_folder(
                 return candidate
         except OSError:
             pass
+        if accept_by_name and candidate.is_file():
+            min_size = max(source.archive_size * 0.5, 1024)
+            if candidate.stat().st_size >= min_size:
+                return candidate
     for f in folder.iterdir():
         if not f.is_file() or f.suffix.lower() not in (".7z", ".zip", ".rar"):
             continue
@@ -282,7 +290,10 @@ class NexusDownloadQueue:
                 return None
             self._state = QueueState.DOWNLOADING
 
-            result = watch_download_folder(self._folder, source)
+            lenient = elapsed > 30
+            result = watch_download_folder(
+                self._folder, source, accept_by_name=lenient,
+            )
             if result:
                 return result
 

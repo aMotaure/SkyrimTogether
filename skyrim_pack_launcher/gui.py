@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.2.6"
+LAUNCHER_VERSION = "1.2.7"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -814,11 +814,24 @@ class LauncherApp:
         self.btn_download_install.pack(side="right")
 
         self.mod_search = tk.StringVar()
+        self._sort_mode = tk.StringVar(value="Categoría")
         search_row = tk.Frame(page, bg=PAL["panel"])
         search_row.pack(fill="x", pady=4)
-        tk.Label(search_row, text="Buscar mod", bg=PAL["panel"], fg=PAL["text"]).pack(side="left")
+        tk.Label(search_row, text="Buscar", bg=PAL["panel"], fg=PAL["text"]).pack(side="left")
         tk.Entry(search_row, textvariable=self.mod_search).pack(side="left", fill="x", expand=True, padx=8)
         self.mod_search.trace_add("write", lambda *_: self._populate_mod_checkboxes())
+        tk.Label(search_row, text="Ordenar:", bg=PAL["panel"], fg=PAL["muted"],
+                 font=(F_UI, 8)).pack(side="left", padx=(4, 2))
+        sort_menu = tk.OptionMenu(
+            search_row, self._sort_mode,
+            "Categoría", "A → Z", "Z → A",
+            command=lambda _: self._populate_mod_checkboxes(),
+        )
+        sort_menu.configure(
+            font=(F_UI, 8), bg=PAL["bg"], fg=PAL["text"],
+            activebackground=PAL["accent"], highlightthickness=0, bd=1,
+        )
+        sort_menu.pack(side="left")
 
         # Estado
         status_row = tk.Frame(page, bg=PAL["panel"])
@@ -907,11 +920,37 @@ class LauncherApp:
             return
 
         search = self.mod_search.get().strip().casefold()
+        sort_mode = getattr(self, "_sort_mode", None)
+        sort_mode = sort_mode.get() if sort_mode else "Categoría"
+
         categories = get_categories_with_mods(list(self._mod_groups.keys()))
 
         ROW_EVEN = PAL["bg"]
         ROW_ODD = "#0F1A28"
         row_idx = 0
+
+        if sort_mode in ("A → Z", "Z → A"):
+            all_mods = []
+            for _, mod_ids in categories:
+                for mod_id in mod_ids:
+                    info = get_mod_info(mod_id)
+                    label = self._mod_labels.get(mod_id, info.name)
+                    searchable = f"{info.name} {info.description} {info.category} {label}".casefold()
+                    if search and search not in searchable:
+                        continue
+                    all_mods.append(mod_id)
+            all_mods.sort(
+                key=lambda mid: self._mod_labels.get(mid, get_mod_info(mid).name).lower(),
+                reverse=(sort_mode == "Z → A"),
+            )
+            for mod_id in all_mods:
+                info = get_mod_info(mod_id)
+                sources = self._mod_groups[mod_id]
+                row_bg = ROW_EVEN if row_idx % 2 == 0 else ROW_ODD
+                row_idx += 1
+                self._render_mod_row(mod_id, info, sources, row_bg)
+            self._update_selected_count()
+            return
 
         for cat_name, mod_ids in categories:
             visible_in_cat = []
@@ -939,113 +978,117 @@ class LauncherApp:
                 sources = self._mod_groups[mod_id]
                 row_bg = ROW_EVEN if row_idx % 2 == 0 else ROW_ODD
                 row_idx += 1
+                self._render_mod_row(mod_id, info, sources, row_bg)
 
-                row = tk.Frame(self.mod_list_inner, bg=row_bg, padx=6, pady=2)
-                row.pack(fill="x")
+        self._update_selected_count()
 
-                cb = tk.Checkbutton(
-                    row, variable=self._mod_vars[mod_id],
-                    bg=row_bg, activebackground=row_bg,
-                    selectcolor=row_bg, fg=PAL["primary"],
-                    activeforeground=PAL["primary"],
-                    bd=0, highlightthickness=0,
-                    command=self._update_selected_count,
-                )
-                cb.pack(side="left", anchor="n", pady=2)
+    def _render_mod_row(self, mod_id: int, info, sources: list, row_bg: str) -> None:
+        row = tk.Frame(self.mod_list_inner, bg=row_bg, padx=6, pady=2)
+        row.pack(fill="x")
 
-                text_frame = tk.Frame(row, bg=row_bg)
-                text_frame.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        cb = tk.Checkbutton(
+            row, variable=self._mod_vars[mod_id],
+            bg=row_bg, activebackground=row_bg,
+            selectcolor=row_bg, fg=PAL["primary"],
+            activeforeground=PAL["primary"],
+            bd=0, highlightthickness=0,
+            command=self._update_selected_count,
+        )
+        cb.pack(side="left", anchor="n", pady=2)
 
-                name_lbl = tk.Label(
-                    text_frame, text=info.name,
-                    font=(F_UI, 9, "bold"), fg=PAL["text"], bg=row_bg,
-                    anchor="w", cursor="hand2",
-                )
-                name_lbl.pack(anchor="w")
-                name_lbl.bind(
-                    "<Button-1>",
-                    lambda _, v=self._mod_vars[mod_id]: (
-                        v.set(not v.get()), self._update_selected_count()
-                    ),
-                )
+        text_frame = tk.Frame(row, bg=row_bg)
+        text_frame.pack(side="left", fill="x", expand=True, padx=(4, 0))
 
-                desc_lbl = tk.Label(
-                    text_frame, text=info.description,
-                    font=(F_UI, 8), fg=PAL["muted"], bg=row_bg,
-                    anchor="w", cursor="hand2",
-                )
-                desc_lbl.pack(anchor="w")
-                desc_lbl.bind(
-                    "<Button-1>",
-                    lambda _, v=self._mod_vars[mod_id]: (
-                        v.set(not v.get()), self._update_selected_count()
-                    ),
-                )
+        name_lbl = tk.Label(
+            text_frame, text=info.name,
+            font=(F_UI, 9, "bold"), fg=PAL["text"], bg=row_bg,
+            anchor="w", cursor="hand2",
+        )
+        name_lbl.pack(anchor="w")
+        name_lbl.bind(
+            "<Button-1>",
+            lambda _, v=self._mod_vars[mod_id]: (
+                v.set(not v.get()), self._update_selected_count()
+            ),
+        )
 
-                right_frame = tk.Frame(row, bg=row_bg)
-                right_frame.pack(side="right", anchor="n", pady=2)
+        desc_lbl = tk.Label(
+            text_frame, text=info.description,
+            font=(F_UI, 8), fg=PAL["muted"], bg=row_bg,
+            anchor="w", cursor="hand2",
+        )
+        desc_lbl.pack(anchor="w")
+        desc_lbl.bind(
+            "<Button-1>",
+            lambda _, v=self._mod_vars[mod_id]: (
+                v.set(not v.get()), self._update_selected_count()
+            ),
+        )
 
-                n_assets = sum(s.asset_count for s in sources)
-                n_files = len(sources)
-                size_mb = sum(s.archive_size for s in sources) / 1024 / 1024
-                detail = f"{size_mb:.0f} MB · {n_assets} tex"
-                if n_files > 1:
-                    detail += f" · {n_files} arch"
+        right_frame = tk.Frame(row, bg=row_bg)
+        right_frame.pack(side="right", anchor="n", pady=2)
 
-                tk.Label(
-                    right_frame, text=detail,
-                    font=(F_UI, 7), fg=PAL["muted"], bg=row_bg,
-                ).pack(anchor="e")
+        n_assets = sum(s.asset_count for s in sources)
+        n_files = len(sources)
+        size_mb = sum(s.archive_size for s in sources) / 1024 / 1024
+        detail = f"{size_mb:.0f} MB · {n_assets} tex"
+        if n_files > 1:
+            detail += f" · {n_files} arch"
 
-                url = (
-                    f"https://www.nexusmods.com/skyrimspecialedition/mods/{mod_id}"
-                    f"?tab=files&file_id={sources[0].nexus_file_id}"
-                )
-                link = tk.Label(
-                    right_frame, text="Nexus",
-                    font=(F_UI, 7, "underline"), fg=PAL["primary"],
-                    bg=row_bg, cursor="hand2",
-                )
-                link.pack(anchor="e")
-                link.bind("<Button-1>", lambda _, u=url: self._open_url(u))
+        tk.Label(
+            right_frame, text=detail,
+            font=(F_UI, 7), fg=PAL["muted"], bg=row_bg,
+        ).pack(anchor="e")
 
-                def _hover_in(e: tk.Event, r: tk.Frame = row) -> None:
-                    for w in [r] + list(r.winfo_children()):
+        url = (
+            f"https://www.nexusmods.com/skyrimspecialedition/mods/{mod_id}"
+            f"?tab=files&file_id={sources[0].nexus_file_id}"
+        )
+        link = tk.Label(
+            right_frame, text="Nexus",
+            font=(F_UI, 7, "underline"), fg=PAL["primary"],
+            bg=row_bg, cursor="hand2",
+        )
+        link.pack(anchor="e")
+        link.bind("<Button-1>", lambda _, u=url: self._open_url(u))
+
+        def _hover_in(e: tk.Event, r: tk.Frame = row) -> None:
+            for w in [r] + list(r.winfo_children()):
+                try:
+                    w.configure(bg=PAL["border"])
+                except Exception:
+                    pass
+                if isinstance(w, tk.Frame):
+                    for ww in w.winfo_children():
                         try:
-                            w.configure(bg=PAL["border"])
+                            ww.configure(bg=PAL["border"])
                         except Exception:
                             pass
-                        if isinstance(w, tk.Frame):
-                            for ww in w.winfo_children():
-                                try:
-                                    ww.configure(bg=PAL["border"])
-                                except Exception:
-                                    pass
 
-                def _hover_out(
-                    e: tk.Event, r: tk.Frame = row, bg: str = row_bg
-                ) -> None:
-                    for w in [r] + list(r.winfo_children()):
+        def _hover_out(
+            e: tk.Event, r: tk.Frame = row, bg: str = row_bg
+        ) -> None:
+            for w in [r] + list(r.winfo_children()):
+                try:
+                    w.configure(bg=bg)
+                except Exception:
+                    pass
+                if isinstance(w, tk.Frame):
+                    for ww in w.winfo_children():
                         try:
-                            w.configure(bg=bg)
+                            ww.configure(bg=bg)
                         except Exception:
                             pass
-                        if isinstance(w, tk.Frame):
-                            for ww in w.winfo_children():
-                                try:
-                                    ww.configure(bg=bg)
-                                except Exception:
-                                    pass
 
-                row.bind("<Enter>", _hover_in)
-                row.bind("<Leave>", _hover_out)
-                for child in row.winfo_children():
-                    child.bind("<Enter>", _hover_in)
-                    child.bind("<Leave>", _hover_out)
-                    if isinstance(child, tk.Frame):
-                        for grandchild in child.winfo_children():
-                            grandchild.bind("<Enter>", _hover_in)
-                            grandchild.bind("<Leave>", _hover_out)
+        row.bind("<Enter>", _hover_in)
+        row.bind("<Leave>", _hover_out)
+        for child in row.winfo_children():
+            child.bind("<Enter>", _hover_in)
+            child.bind("<Leave>", _hover_out)
+            if isinstance(child, tk.Frame):
+                for grandchild in child.winfo_children():
+                    grandchild.bind("<Enter>", _hover_in)
+                    grandchild.bind("<Leave>", _hover_out)
 
     def _update_selected_count(self) -> None:
         n = sum(1 for v in self._mod_vars.values() if v.get())
@@ -1279,19 +1322,33 @@ class LauncherApp:
         for src in completed:
             key = (src.nexus_mod_id, src.nexus_file_id)
             if key not in found:
-                vpath = watch_download_folder(self.downloads_path, src)
+                vpath = watch_download_folder(
+                    self.downloads_path, src, accept_by_name=True,
+                )
                 if vpath:
                     found[key] = vpath
 
         if failed:
+            for src in failed:
+                key = (src.nexus_mod_id, src.nexus_file_id)
+                if key not in found:
+                    vpath = watch_download_folder(
+                        self.downloads_path, src, accept_by_name=True,
+                    )
+                    if vpath:
+                        found[key] = vpath
+                        failed = [s for s in failed if (s.nexus_mod_id, s.nexus_file_id) != key]
+
+        if failed:
             names = "\n".join(f"  - {s.label}" for s in failed)
-            messagebox.showwarning(
+            ok = messagebox.askyesno(
                 "Descargas incompletas",
                 f"No se pudieron descargar {len(failed)} archivos:\n{names}\n\n"
-                "Puedes volver a pulsar el boton para reintentar.",
+                f"¿Instalar los {len(found)} archivos disponibles de todos modos?",
                 parent=self.root,
             )
-            return
+            if not ok:
+                return
 
         self._all_downloaded(selection, found)
 
@@ -1896,7 +1953,7 @@ class LauncherApp:
     # ---------------------------------------------------------
 
     def _check_update(self) -> None:
-        """Comprueba si hay una version nueva en GitHub Releases y la aplica."""
+        """Comprueba si hay una version nueva en GitHub Releases."""
         def _do_check() -> None:
             try:
                 url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -1904,7 +1961,12 @@ class LauncherApp:
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     data = json.loads(resp.read())
                 tag = data.get("tag_name", "").lstrip("v")
+                log.info(f"UPDATE: version local={LAUNCHER_VERSION}, remota={tag}")
                 if not tag or tag == LAUNCHER_VERSION:
+                    return
+                local_parts = [int(x) for x in LAUNCHER_VERSION.split(".")]
+                remote_parts = [int(x) for x in tag.split(".")]
+                if remote_parts <= local_parts:
                     return
                 exe_url = None
                 for asset in data.get("assets", []):
@@ -1912,74 +1974,121 @@ class LauncherApp:
                     if name.endswith(".exe"):
                         exe_url = asset.get("browser_download_url")
                         break
-                if exe_url:
-                    self.root.after(0, self._prompt_and_update, tag, exe_url)
-                else:
-                    self.root.after(0, self._show_update_label, tag, data.get("html_url", ""))
-            except Exception:
-                pass
+                release_url = data.get("html_url", "")
+                self.root.after(0, self._show_update_banner, tag, exe_url, release_url)
+            except Exception as e:
+                log.warning(f"UPDATE: error al comprobar: {e}")
         threading.Thread(target=_do_check, daemon=True).start()
 
-    def _show_update_label(self, version: str, url: str) -> None:
-        lbl = tk.Label(
-            self.canvas, text=f"⬆ v{version} disponible (descarga manual)",
-            font=(F_UI, 9, "bold"), fg=PAL["warning"], bg=PAL["bg"],
-            cursor="hand2", padx=8,
-        )
-        self._update_win = self.canvas.create_window(
-            self.root.winfo_width() - 10, 10, anchor="ne", window=lbl,
-        )
-        if url:
-            lbl.bind("<Button-1>", lambda _: self._open_url(url))
-
-    def _prompt_and_update(self, version: str, exe_url: str) -> None:
-        ok = messagebox.askyesno(
-            "Actualizacion disponible",
-            f"Hay una nueva version (v{version}).\n"
-            f"¿Descargar e instalar automaticamente?\n\n"
-            f"El launcher se reiniciara.",
-        )
-        if not ok:
+    def _show_update_banner(self, version: str, exe_url: str | None, release_url: str) -> None:
+        if hasattr(self, "_update_banner"):
             return
+        banner = tk.Frame(self.root, bg=PAL["accent"], padx=8, pady=6)
+        banner.pack(fill="x", side="top", before=self.canvas)
+        self._update_banner = banner
+
+        tk.Label(
+            banner,
+            text=f"Nueva version v{version} disponible",
+            font=(F_UI, 10, "bold"), fg=PAL["bg"], bg=PAL["accent"],
+        ).pack(side="left", padx=(4, 12))
+
+        if exe_url:
+            self._update_btn = tk.Button(
+                banner, text="  ACTUALIZAR AHORA  ",
+                font=(F_UI, 9, "bold"), fg=PAL["accent"], bg=PAL["bg"],
+                activeforeground=PAL["bg"], activebackground=PAL["text"],
+                bd=0, cursor="hand2", padx=8, pady=2,
+                command=lambda: self._start_update(exe_url),
+            )
+            self._update_btn.pack(side="left")
+
+        if release_url:
+            link = tk.Label(
+                banner, text="Ver cambios",
+                font=(F_UI, 8, "underline"), fg=PAL["bg"], bg=PAL["accent"],
+                cursor="hand2",
+            )
+            link.pack(side="left", padx=(12, 0))
+            link.bind("<Button-1>", lambda _: self._open_url(release_url))
+
+        close_btn = tk.Label(
+            banner, text="✕", font=(F_UI, 10), fg=PAL["bg"],
+            bg=PAL["accent"], cursor="hand2", padx=4,
+        )
+        close_btn.pack(side="right")
+        close_btn.bind("<Button-1>", lambda _: banner.pack_forget())
+
+    def _start_update(self, exe_url: str) -> None:
+        if hasattr(self, "_update_btn"):
+            self._update_btn.configure(state="disabled", text="  DESCARGANDO...  ")
         threading.Thread(
             target=self._download_and_replace, args=(exe_url,), daemon=True,
         ).start()
 
     def _download_and_replace(self, exe_url: str) -> None:
-        import subprocess, os, tempfile
+        import subprocess
         try:
-            self.root.after(0, lambda: self.root.title("Descargando actualizacion..."))
             current_exe = Path(sys.executable)
+            log.info(f"UPDATE: descargando desde {exe_url}")
+            log.info(f"UPDATE: exe actual = {current_exe}")
             tmp_path = current_exe.with_suffix(".update.exe")
             req = urllib.request.Request(exe_url)
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                total = int(resp.headers.get("Content-Length", 0))
+                downloaded = 0
                 with open(tmp_path, "wb") as f:
                     while True:
                         chunk = resp.read(1024 * 256)
                         if not chunk:
                             break
                         f.write(chunk)
+                        downloaded += len(chunk)
+                        if total and hasattr(self, "_update_btn"):
+                            pct = downloaded * 100 // total
+                            self.root.after(0, lambda p=pct: self._update_btn.configure(
+                                text=f"  DESCARGANDO {p}%  ",
+                            ))
+            log.info(f"UPDATE: descarga completa ({downloaded} bytes)")
+            if downloaded < 1_000_000:
+                raise RuntimeError(f"Archivo demasiado pequeno ({downloaded} bytes)")
             old_path = current_exe.with_suffix(".old.exe")
             bat = current_exe.with_suffix(".update.bat")
             bat.write_text(
                 f'@echo off\r\n'
-                f'timeout /t 2 /nobreak >nul\r\n'
+                f'echo Actualizando launcher...\r\n'
+                f'ping 127.0.0.1 -n 4 >nul\r\n'
                 f'if exist "{old_path}" del /f "{old_path}"\r\n'
+                f':retry\r\n'
                 f'move /y "{current_exe}" "{old_path}"\r\n'
+                f'if errorlevel 1 (\r\n'
+                f'  ping 127.0.0.1 -n 3 >nul\r\n'
+                f'  goto retry\r\n'
+                f')\r\n'
                 f'move /y "{tmp_path}" "{current_exe}"\r\n'
                 f'start "" "{current_exe}"\r\n'
                 f'del "%~f0"\r\n',
                 encoding="utf-8",
             )
+            log.info("UPDATE: lanzando bat de actualizacion")
             subprocess.Popen(
                 ["cmd", "/c", str(bat)],
                 creationflags=0x00000008,
             )
             self.root.after(0, self.root.destroy)
         except Exception as e:
-            self.root.after(0, lambda: messagebox.showerror(
-                "Error", f"No se pudo actualizar:\n{e}",
-            ))
+            log.error(f"UPDATE: error: {e}")
+            self.root.after(0, lambda: self._update_failed(str(e)))
+
+    def _update_failed(self, error: str) -> None:
+        if hasattr(self, "_update_btn"):
+            self._update_btn.configure(state="normal", text="  REINTENTAR  ")
+        messagebox.showerror(
+            "Error al actualizar",
+            f"No se pudo actualizar:\n{error}\n\n"
+            f"Descarga manualmente desde:\n"
+            f"https://github.com/{GITHUB_REPO}/releases/latest",
+        )
 
     # ---------------------------------------------------------
 
