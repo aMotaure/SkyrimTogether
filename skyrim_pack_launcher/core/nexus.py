@@ -75,10 +75,16 @@ def watch_download_folder(
     Verifica por hash, no solo por nombre (una descarga cancelada
     con nombre final no se da por buena).
     """
+    candidate = folder / source.archive
+    if candidate.is_file():
+        try:
+            h = sha256_file(candidate)
+            if h.upper() == source.archive_sha256.upper():
+                return candidate
+        except OSError:
+            pass
     for f in folder.iterdir():
-        if not f.is_file():
-            continue
-        if f.stat().st_size != source.archive_size:
+        if not f.is_file() or f.suffix.lower() not in (".7z", ".zip", ".rar"):
             continue
         try:
             h = sha256_file(f)
