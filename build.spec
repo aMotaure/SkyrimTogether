@@ -1,10 +1,17 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_submodules
 
+import os
+_python_dir = os.path.dirname(os.path.realpath(os.sys.executable))
+
 a = Analysis(
     ['run_gui.py'],
     pathex=[],
-    binaries=[],
+    binaries=[
+        ('tools/UnRAR.exe', '.'),
+        (os.path.join(_python_dir, 'vcruntime140.dll'), '.'),
+        (os.path.join(_python_dir, 'vcruntime140_1.dll'), '.'),
+    ],
     datas=[
         ('data/SkyrimT-Pack-v23.lock.json', 'data'),
         ('data/SkyrimT-Assets-v23.csv', 'data'),
@@ -39,7 +46,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    upx_exclude=[],
+    upx_exclude=['vcruntime140.dll', 'vcruntime140_1.dll', 'UnRAR.exe'],
     runtime_tmpdir=None,
     console=False,
     disable_windowed_traceback=False,

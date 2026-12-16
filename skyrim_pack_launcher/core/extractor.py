@@ -2,12 +2,27 @@
 from __future__ import annotations
 
 import os
+import sys
 import zipfile
 from pathlib import Path
 
 from .hasher import sha256_bytes, sha256_file
 from .safety import validate_data_path, ALLOWED_EXTENSIONS
 from .config import Asset
+
+
+def _setup_unrar():
+    """Configura rarfile para usar el UnRAR.exe bundleado con PyInstaller."""
+    try:
+        import rarfile
+    except ImportError:
+        return
+    if getattr(sys, '_MEIPASS', None):
+        bundled = os.path.join(sys._MEIPASS, 'UnRAR.exe')
+        if os.path.isfile(bundled):
+            rarfile.UNRAR_TOOL = bundled
+
+_setup_unrar()
 
 
 def _normalize_member(name: str) -> str:
