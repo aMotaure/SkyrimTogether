@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.3.0"
+LAUNCHER_VERSION = "1.3.1"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -43,6 +43,7 @@ from .core.launcher import (
 from .core.nexus import DownloadTracker, open_nexus_page, NexusDownloadQueue, watch_download_folder
 from .mod_catalog import get_mod_info, get_categories_with_mods
 from .core.safety import is_game_process_running
+from .core.tbb_updater import check_tbb_update, download_tbb_scripts, is_tbb_installed, get_tbb_dir
 from .core.verifier import verify_pack, repair_pack, revert_pack
 
 # -- Paleta y fuentes --
@@ -563,6 +564,14 @@ class LauncherApp:
                 self.status_frame, "○",
                 "Archivos del pack no encontrados",
                 PAL["warning"],
+            )
+
+        # Together But Better scripts
+        if is_tbb_installed(self._pack_dir):
+            self._status_label(
+                self.status_frame, "✔",
+                "Together But Better: scripts listos",
+                PAL["success"],
             )
 
     def _status_label(self, parent: tk.Frame, icon: str, text: str, color: str) -> None:
@@ -2085,8 +2094,101 @@ class LauncherApp:
 
     # ---------------------------------------------------------
 
+    # ----- Together But Better auto-update -----
+
+    def _check_tbb_update(self) -> None:
+        """Comprueba si hay scripts nuevos de Together But Better."""
+        def _do_check() -> None:
+            try:
+                needs, remote_sha, _local = check_tbb_update(self._pack_dir)
+                if needs:
+                    self.root.after(0, self._show_tbb_banner, remote_sha)
+                else:
+                    tbb_ok = is_tbb_installed(self._pack_dir)
+                    if tbb_ok:
+                        self.root.after(0, self._show_tbb_status, True)
+                    else:
+                        self.root.after(0, self._show_tbb_banner, remote_sha, True)
+            except Exception as e:
+                log.warning(f"TBB check: {e}")
+        threading.Thread(target=_do_check, daemon=True).start()
+
+    def _show_tbb_banner(self, remote_sha: str, first_install: bool = False) -> None:
+        if hasattr(self, "_tbb_banner"):
+            return
+        label_text = (
+            "Scripts de Together But Better disponibles — descargar"
+            if first_install
+            else "Nuevos scripts de Together But Better disponibles"
+        )
+        banner = tk.Frame(self.root, bg="#6C3483", padx=8, pady=6)
+        # Poner despues del banner de update si existe, sino antes del canvas
+        ref = getattr(self, "_update_banner", self.canvas)
+        banner.pack(fill="x", side="top", before=ref if ref is self.canvas else None,
+                    after=ref if ref is not self.canvas else None)
+        self._tbb_banner = banner
+
+        tk.Label(
+            banner, text=label_text,
+            font=(F_UI, 10, "bold"), fg=PAL["text"], bg="#6C3483",
+        ).pack(side="left", padx=(4, 12))
+
+        self._tbb_btn = tk.Button(
+            banner, text="  ACTUALIZAR SCRIPTS  ",
+            font=(F_UI, 9, "bold"), fg="#6C3483", bg=PAL["text"],
+            activeforeground=PAL["bg"], activebackground=PAL["text"],
+            bd=0, cursor="hand2", padx=8, pady=2,
+            command=lambda: self._do_tbb_update(remote_sha),
+        )
+        self._tbb_btn.pack(side="left")
+
+        close_btn = tk.Label(
+            banner, text="✕", font=(F_UI, 10), fg=PAL["text"],
+            bg="#6C3483", cursor="hand2", padx=4,
+        )
+        close_btn.pack(side="right")
+        close_btn.bind("<Button-1>", lambda _: banner.pack_forget())
+
+    def _do_tbb_update(self, remote_sha: str) -> None:
+        if hasattr(self, "_tbb_btn"):
+            self._tbb_btn.configure(state="disabled", text="  DESCARGANDO...  ")
+
+        def _download() -> None:
+            try:
+                downloaded = download_tbb_scripts(self._pack_dir, remote_sha)
+                if downloaded:
+                    self.root.after(0, self._tbb_update_done, len(downloaded))
+                else:
+                    self.root.after(0, lambda: messagebox.showerror(
+                        "Error", "No se pudieron descargar los scripts"))
+            except Exception as e:
+                log.error(f"TBB download: {e}")
+                self.root.after(0, lambda: messagebox.showerror("Error", str(e)))
+        threading.Thread(target=_download, daemon=True).start()
+
+    def _tbb_update_done(self, count: int) -> None:
+        if hasattr(self, "_tbb_banner"):
+            self._tbb_banner.pack_forget()
+            del self._tbb_banner
+        tbb_dir = get_tbb_dir(self._pack_dir)
+        messagebox.showinfo(
+            "Together But Better",
+            f"{count} scripts actualizados en:\n{tbb_dir}\n\n"
+            "Ejecuta Install.cmd para instalar/actualizar Together But Better.",
+        )
+        self._show_tbb_status(True)
+
+    def _show_tbb_status(self, installed: bool) -> None:
+        if installed:
+            self._status_label(
+                self.status_frame, "✔",
+                "Together But Better: scripts listos",
+                PAL["success"],
+            )
+
     def run(self) -> None:
         self._check_update()
+        self._check_tbb_update()
         self.root.mainloop()
 
 
