@@ -15,7 +15,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.3.6"
+LAUNCHER_VERSION = "1.3.7"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -2654,6 +2654,123 @@ class LauncherApp:
 
         self._run_tbb_install()
 
+    TBB_DRIVE_ID = "1xBViK324YEEuKmOYisArU-Hp3YTLXdh2"
+    TBB_DRIVE_ZIP = "SkyrimTogetherButBetter-Completo.zip"
+
+    def _check_tbb_mods(self, tbb_dir: Path) -> bool:
+        """Verifica que los zips requeridos esten en mods/. Ofrece descargar o buscar."""
+        mods_dir = tbb_dir / "mods"
+        mods_dir.mkdir(parents=True, exist_ok=True)
+
+        install_cmd = tbb_dir / "Install.cmd"
+        ps1 = tbb_dir / "Install-SkyrimTogetherButBetter.ps1"
+        if not install_cmd.is_file() and not ps1.is_file():
+            if not self._download_tbb_pack(tbb_dir):
+                return False
+
+        has_any_zip = any(mods_dir.glob("*.zip"))
+        if has_any_zip:
+            return True
+
+        choice = messagebox.askyesnocancel(
+            "Together But Better",
+            "Faltan los archivos necesarios para instalar Together.\n\n"
+            "¿Descargar el paquete completo automaticamente?\n\n"
+            "   Si → Descargar desde Google Drive\n"
+            "   No → Buscar archivos manualmente en tu PC\n"
+            "   Cancelar → Volver",
+        )
+        if choice is None:
+            return False
+        if choice:
+            return self._download_tbb_pack(tbb_dir)
+        return self._browse_tbb_mods(mods_dir)
+
+    def _download_tbb_pack(self, tbb_dir: Path) -> bool:
+        """Descarga el zip completo de TBB desde Google Drive y lo extrae."""
+        import zipfile
+        zip_path = tbb_dir / self.TBB_DRIVE_ZIP
+
+        url = f"https://drive.google.com/uc?export=download&id={self.TBB_DRIVE_ID}"
+        self._toast("Descargando paquete Together...", 30000)
+        self._set_progress(0, 100, "Conectando con Google Drive...")
+
+        try:
+            req = urllib.request.Request(url, headers={
+                "User-Agent": "SkyrimTogetherLauncher",
+            })
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                content_type = resp.headers.get("Content-Type", "")
+                data = resp.read()
+
+            if b"virus scan warning" in data.lower() or b"confirm=" in data.lower() or content_type.startswith("text/html"):
+                import re
+                confirm_match = re.search(
+                    rb'confirm=([0-9A-Za-z_-]+)', data
+                )
+                uuid_match = re.search(
+                    rb'name="uuid"\s+value="([^"]+)"', data
+                )
+                if confirm_match:
+                    token = confirm_match.group(1).decode()
+                    confirm_url = (
+                        f"https://drive.google.com/uc?export=download"
+                        f"&confirm={token}&id={self.TBB_DRIVE_ID}"
+                    )
+                    if uuid_match:
+                        uuid_val = uuid_match.group(1).decode()
+                        confirm_url += f"&uuid={uuid_val}"
+                    self._set_progress(10, 100, "Descargando (archivo grande)...")
+                    req2 = urllib.request.Request(confirm_url, headers={
+                        "User-Agent": "SkyrimTogetherLauncher",
+                    })
+                    with urllib.request.urlopen(req2, timeout=120) as resp2:
+                        data = resp2.read()
+
+            self._set_progress(70, 100, f"Guardando ({len(data) // 1024 // 1024} MB)...")
+            zip_path.write_bytes(data)
+            log.info(f"TBB: descargado {len(data)} bytes desde Drive")
+
+            self._set_progress(80, 100, "Extrayendo archivos...")
+            with zipfile.ZipFile(zip_path, 'r') as zf:
+                zf.extractall(tbb_dir)
+            log.info(f"TBB: extraido en {tbb_dir}")
+
+            zip_path.unlink(missing_ok=True)
+            self._set_progress(100, 100, "Paquete Together listo")
+            self._toast("Paquete Together descargado y extraido", 4000)
+            return True
+
+        except Exception as e:
+            log.error(f"TBB: error descargando desde Drive: {e}")
+            messagebox.showerror(
+                "Error de descarga",
+                f"No se pudo descargar el paquete:\n{e}\n\n"
+                "Puedes descargarlo manualmente desde:\n"
+                f"https://drive.google.com/file/d/{self.TBB_DRIVE_ID}/view",
+            )
+            zip_path.unlink(missing_ok=True)
+            return False
+
+    def _browse_tbb_mods(self, mods_dir: Path) -> bool:
+        """Permite buscar zips de TBB manualmente."""
+        files = filedialog.askopenfilenames(
+            title="Selecciona los .zip de Together",
+            filetypes=[
+                ("Archivos ZIP", "*.zip"),
+                ("Todos", "*.*"),
+            ],
+        )
+        if not files:
+            return False
+        for fpath in files:
+            p = Path(fpath)
+            dest = mods_dir / p.name
+            if not dest.exists():
+                shutil.copy2(p, dest)
+                log.info(f"TBB: copiado {p.name} a mods/")
+        return any(mods_dir.glob("*.zip"))
+
     def _run_tbb_install(self) -> None:
         """Ejecuta el script de instalacion de Together But Better."""
         import subprocess
@@ -2667,6 +2784,9 @@ class LauncherApp:
                 "Script de instalacion no encontrado.\n"
                 "Pulsa el boton de nuevo para descargarlo.",
             )
+            return
+
+        if not self._check_tbb_mods(tbb_dir):
             return
 
         log.info(f"TBB: ejecutando {ps1}")
