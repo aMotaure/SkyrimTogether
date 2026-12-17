@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.2.7"
+LAUNCHER_VERSION = "1.2.8"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -814,24 +814,11 @@ class LauncherApp:
         self.btn_download_install.pack(side="right")
 
         self.mod_search = tk.StringVar()
-        self._sort_mode = tk.StringVar(value="Categoría")
         search_row = tk.Frame(page, bg=PAL["panel"])
         search_row.pack(fill="x", pady=4)
-        tk.Label(search_row, text="Buscar", bg=PAL["panel"], fg=PAL["text"]).pack(side="left")
+        tk.Label(search_row, text="Buscar mod", bg=PAL["panel"], fg=PAL["text"]).pack(side="left")
         tk.Entry(search_row, textvariable=self.mod_search).pack(side="left", fill="x", expand=True, padx=8)
         self.mod_search.trace_add("write", lambda *_: self._populate_mod_checkboxes())
-        tk.Label(search_row, text="Ordenar:", bg=PAL["panel"], fg=PAL["muted"],
-                 font=(F_UI, 8)).pack(side="left", padx=(4, 2))
-        sort_menu = tk.OptionMenu(
-            search_row, self._sort_mode,
-            "Categoría", "A → Z", "Z → A",
-            command=lambda _: self._populate_mod_checkboxes(),
-        )
-        sort_menu.configure(
-            font=(F_UI, 8), bg=PAL["bg"], fg=PAL["text"],
-            activebackground=PAL["accent"], highlightthickness=0, bd=1,
-        )
-        sort_menu.pack(side="left")
 
         # Estado
         status_row = tk.Frame(page, bg=PAL["panel"])
@@ -920,37 +907,11 @@ class LauncherApp:
             return
 
         search = self.mod_search.get().strip().casefold()
-        sort_mode = getattr(self, "_sort_mode", None)
-        sort_mode = sort_mode.get() if sort_mode else "Categoría"
-
         categories = get_categories_with_mods(list(self._mod_groups.keys()))
 
         ROW_EVEN = PAL["bg"]
         ROW_ODD = "#0F1A28"
         row_idx = 0
-
-        if sort_mode in ("A → Z", "Z → A"):
-            all_mods = []
-            for _, mod_ids in categories:
-                for mod_id in mod_ids:
-                    info = get_mod_info(mod_id)
-                    label = self._mod_labels.get(mod_id, info.name)
-                    searchable = f"{info.name} {info.description} {info.category} {label}".casefold()
-                    if search and search not in searchable:
-                        continue
-                    all_mods.append(mod_id)
-            all_mods.sort(
-                key=lambda mid: self._mod_labels.get(mid, get_mod_info(mid).name).lower(),
-                reverse=(sort_mode == "Z → A"),
-            )
-            for mod_id in all_mods:
-                info = get_mod_info(mod_id)
-                sources = self._mod_groups[mod_id]
-                row_bg = ROW_EVEN if row_idx % 2 == 0 else ROW_ODD
-                row_idx += 1
-                self._render_mod_row(mod_id, info, sources, row_bg)
-            self._update_selected_count()
-            return
 
         for cat_name, mod_ids in categories:
             visible_in_cat = []
