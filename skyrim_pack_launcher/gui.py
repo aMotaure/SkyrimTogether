@@ -145,9 +145,11 @@ class LauncherApp:
         self.root.geometry(f"1280x720+{x}+{y}")
         self.root.minsize(1024, 600)
         self.root.configure(bg=PAL["bg"])
+        self.root.overrideredirect(True)
         self._maximized = False
         self._drag_data = {"x": 0, "y": 0}
         self._restore_geo = f"1280x720+{x}+{y}"
+        self._hwnd = 0
 
         ico = _res_dir() / "SpanishWorld-Skyrim.ico"
         if ico.is_file():
@@ -175,6 +177,9 @@ class LauncherApp:
         self._auto_detect()
         self._detect_pack()
 
+        # Limpiar residuos de actualizaciones anteriores
+        self._cleanup_update_files()
+
         # Construir interfaz
         self._load_images()
         self._init_video()
@@ -183,6 +188,18 @@ class LauncherApp:
         if self._video_cap:
             self.root.after(500, self._animate_bg)
         self.root.after(50, self._remove_titlebar)
+
+    def _cleanup_update_files(self) -> None:
+        if not getattr(sys, "frozen", False):
+            return
+        exe = Path(sys.executable)
+        for suffix in (".old.exe", ".update.exe", ".update.bat"):
+            f = exe.with_suffix(suffix)
+            if f.is_file():
+                try:
+                    f.unlink()
+                except Exception:
+                    pass
 
     # ---------------------------------------------------------
     # Auto-deteccion: escanea registro + discos comunes
@@ -391,9 +408,12 @@ class LauncherApp:
             self.root.after(5, self._animate_bg)
             return
         if self._next_frame:
-            img = Image.frombytes("RGB", (w, h), self._next_frame)
-            self._bg_photo = ImageTk.PhotoImage(img)
-            self.canvas.itemconfig(self._bg_id, image=self._bg_photo)
+            expected = w * h * 3
+            if len(self._next_frame) == expected:
+                img = Image.frombytes("RGB", (w, h), self._next_frame)
+                self._bg_photo = ImageTk.PhotoImage(img)
+                self.canvas.itemconfig(self._bg_id, image=self._bg_photo)
+            self._next_frame = None
         self._frame_thread = threading.Thread(
             target=self._prepare_next_frame, args=(w, h), daemon=True
         )
@@ -523,29 +543,17 @@ class LauncherApp:
         # Controles de musica (esquina inferior derecha)
         self._build_music_controls()
 
-        # Grip de resize (esquina inferior derecha)
-        self._grip_shadow = self.canvas.create_text(
-            1275, 715, text="\u2921", font=(F_UI, 16, "bold"),
-            fill="#000000", anchor="se",
-        )
-        self._grip_id = self.canvas.create_text(
-            1274, 714, text="\u2921", font=(F_UI, 16, "bold"),
-            fill=PAL["accent"], anchor="se",
-        )
-        for gid in (self._grip_shadow, self._grip_id):
-            self.canvas.tag_bind(gid, "<ButtonPress-1>", self._grip_start)
-            self.canvas.tag_bind(gid, "<B1-Motion>", self._grip_drag)
-        self.canvas.tag_bind(self._grip_id, "<Enter>", lambda _:
-            self.canvas.itemconfig(self._grip_id, fill=PAL["warning"]))
-        self.canvas.tag_bind(self._grip_id, "<Leave>", lambda _:
-            self.canvas.itemconfig(self._grip_id, fill=PAL["accent"]))
-
         self.root.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, _evt: tk.Event = None) -> None:
+        w = self.root.winfo_width()
+        h = self.root.winfo_height()
+        if hasattr(self, "_last_size") and self._last_size == (w, h):
+            return
+        self._last_size = (w, h)
         if self._resize_job:
             self.root.after_cancel(self._resize_job)
-        self._resize_job = self.root.after(90, self._do_resize)
+        self._resize_job = self.root.after(30, self._do_resize)
 
     def _do_resize(self) -> None:
         w = self.root.winfo_width()
@@ -580,8 +588,6 @@ class LauncherApp:
         for i, sid in enumerate(self._wnd_shadow_ids):
             self.canvas.coords(sid, w - offsets[i] + 1, 19)
 
-        self.canvas.coords(self._grip_shadow, w - 5, h - 5)
-        self.canvas.coords(self._grip_id, w - 6, h - 6)
 
     # ---------------------------------------------------------
     # Ventana sin bordes: drag, minimizar, maximizar, cerrar
@@ -604,52 +610,48 @@ class LauncherApp:
 
     def _remove_titlebar(self) -> None:
         import ctypes
-        GWL_STYLE = -16
-        WS_CAPTION = 0x00C00000
-        WS_THICKFRAME = 0x00040000
-        WS_MINIMIZEBOX = 0x00020000
-        WS_MAXIMIZEBOX = 0x00010000
-        WS_SYSMENU = 0x00080000
-        SWP_FRAMECHANGED = 0x0020
-        SWP_NOMOVE = 0x0002
-        SWP_NOSIZE = 0x0001
-        SWP_NOZORDER = 0x0004
         self.root.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
-        style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_STYLE)
-        style = (style & ~WS_CAPTION) | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU
-        ctypes.windll.user32.SetWindowLongW(hwnd, GWL_STYLE, style)
-        ctypes.windll.user32.SetWindowPos(
-            hwnd, 0, 0, 0, 0, 0,
-            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
-        )
+        self._hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
+        GWL_EXSTYLE = -20
+        WS_EX_APPWINDOW = 0x00040000
+        WS_EX_TOOLWINDOW = 0x00000080
+        ex = ctypes.windll.user32.GetWindowLongW(self._hwnd, GWL_EXSTYLE)
+        ex = (ex | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW
+        ctypes.windll.user32.SetWindowLongW(self._hwnd, GWL_EXSTYLE, ex)
+        self.root.withdraw()
+        self.root.after(50, self.root.deiconify)
 
     def _grip_start(self, event: tk.Event) -> None:
-        self._grip_x = event.x
-        self._grip_y = event.y
+        self._grip_x = event.x_root
+        self._grip_y = event.y_root
+        self._grip_w = self.root.winfo_width()
+        self._grip_h = self.root.winfo_height()
 
     def _grip_drag(self, event: tk.Event) -> None:
         if self._maximized:
             return
-        dx = event.x - self._grip_x
-        dy = event.y - self._grip_y
-        w = max(1024, self.root.winfo_width() + dx)
-        h = max(600, self.root.winfo_height() + dy)
+        w = max(1024, self._grip_w + (event.x_root - self._grip_x))
+        h = max(600, self._grip_h + (event.y_root - self._grip_y))
         self.root.geometry(f"{w}x{h}")
 
     def _wnd_minimize(self) -> None:
-        self.root.iconify()
+        import ctypes
+        if self._hwnd:
+            ctypes.windll.user32.ShowWindow(self._hwnd, 6)
 
     def _wnd_maximize(self) -> None:
+        import ctypes
         if self._maximized:
             self.root.geometry(self._restore_geo)
             self._maximized = False
         else:
             self._restore_geo = self.root.geometry()
-            sw = self.root.winfo_screenwidth()
-            sh = self.root.winfo_screenheight()
-            self.root.geometry(f"{sw}x{sh}+0+0")
+            rect = ctypes.wintypes.RECT()
+            ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)
+            self.root.geometry(f"{rect.right - rect.left}x{rect.bottom - rect.top}+{rect.left}+{rect.top}")
             self._maximized = True
+        self._last_size = (0, 0)
+        self.root.after(50, self._do_resize)
 
     def _wnd_close(self) -> None:
         if _MUSIC_OK:
@@ -2403,6 +2405,8 @@ class LauncherApp:
                 f')\r\n'
                 f'move /y "{tmp_path}" "{current_exe}"\r\n'
                 f'start "" "{current_exe}"\r\n'
+                f'ping 127.0.0.1 -n 3 >nul\r\n'
+                f'if exist "{old_path}" del /f "{old_path}"\r\n'
                 f'del "%~f0"\r\n',
                 encoding="utf-8",
             )
