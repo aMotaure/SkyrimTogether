@@ -7,6 +7,7 @@ import shutil
 import sys
 import string
 import threading
+import time
 import tkinter as tk
 import urllib.request
 from dataclasses import replace
@@ -14,7 +15,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.3.5"
+LAUNCHER_VERSION = "1.3.6"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -31,6 +32,7 @@ from PIL import Image, ImageTk, ImageDraw
 
 from .core.config import load_pack, PackManifest
 from .core.detector import detect_skyrim, GameInfo
+from .core.hasher import sha256_file
 from .core.importer import scan_downloads, scan_multiple_folders
 from .core.installer import (
     install_pack, simulate_install, GameRunningError, CancelledError,
@@ -1884,20 +1886,66 @@ class LauncherApp:
                 s for s in self.manifest.sources
                 if (s.nexus_mod_id, s.nexus_file_id) not in found
             ]
-            if missing:
-                names = "\n".join(f"  · {s.label}" for s in missing[:10])
+            while missing:
+                names = "\n".join(f"  · {s.archive}" for s in missing[:10])
                 extra = f"\n  ... y {len(missing) - 10} más" if len(missing) > 10 else ""
                 self._show_install_phase(
                     f"Faltan {len(missing)} archivos en el pack.",
-                    PAL["error"],
+                    PAL["warning"],
                 )
-                self.root.after(0, lambda: messagebox.showwarning(
-                    "Pack incompleto",
-                    f"Faltan {len(missing)} de {self.manifest.archive_count}:\n"
-                    f"{names}{extra}\n\n"
-                    "Descarga el pack completo desde GitHub.",
-                ))
-                return
+                result = [None]
+                def _ask_missing():
+                    r = messagebox.askyesno(
+                        "Archivos no encontrados",
+                        f"Faltan {len(missing)} archivo(s):\n{names}{extra}\n\n"
+                        "¿Quieres buscarlos manualmente?\n"
+                        "(Selecciona los .7z/.zip/.rar que falten)",
+                    )
+                    result[0] = r
+                self.root.after(0, _ask_missing)
+                while result[0] is None:
+                    time.sleep(0.05)
+                if not result[0]:
+                    return
+
+                selected = [None]
+                def _browse():
+                    files = filedialog.askopenfilenames(
+                        title="Selecciona los archivos que faltan",
+                        filetypes=[
+                            ("Archivos comprimidos", "*.7z *.zip *.rar"),
+                            ("Todos", "*.*"),
+                        ],
+                    )
+                    selected[0] = files if files else ()
+                self.root.after(0, _browse)
+                while selected[0] is None:
+                    time.sleep(0.05)
+                if not selected[0]:
+                    return
+
+                missing_by_name = {s.archive.lower(): s for s in missing}
+                missing_by_hash = {s.archive_sha256.upper(): s for s in missing}
+                for fpath in selected[0]:
+                    p = Path(fpath)
+                    src = missing_by_name.get(p.name.lower())
+                    if src:
+                        key = (src.nexus_mod_id, src.nexus_file_id)
+                        found[key] = p
+                        continue
+                    try:
+                        h = sha256_file(p).upper()
+                        src = missing_by_hash.get(h)
+                        if src:
+                            found[(src.nexus_mod_id, src.nexus_file_id)] = p
+                    except Exception:
+                        pass
+
+                self.archives.update(found)
+                missing = [
+                    s for s in self.manifest.sources
+                    if (s.nexus_mod_id, s.nexus_file_id) not in found
+                ]
 
             self._show_install_phase(
                 f"Fase 1/3 · ✔ {len(found)} archivos OK", PAL["success"]
@@ -2112,14 +2160,44 @@ class LauncherApp:
             s for s in self.manifest.sources
             if (s.nexus_mod_id, s.nexus_file_id) not in self.archives
         ]
-        if still_missing:
-            self._log(f"Faltan {len(still_missing)} archivos.")
-            messagebox.showwarning(
-                "Archivos faltantes",
-                f"Faltan {len(still_missing)} archivos.\n"
-                "Usa 'Conseguir de Nexus' o 'Importar descargas' primero.",
+        while still_missing:
+            names = "\n".join(f"  · {s.archive}" for s in still_missing[:10])
+            extra = f"\n  ... y {len(still_missing) - 10} más" if len(still_missing) > 10 else ""
+            browse = messagebox.askyesno(
+                "Archivos no encontrados",
+                f"Faltan {len(still_missing)} archivo(s):\n{names}{extra}\n\n"
+                "¿Quieres buscarlos manualmente?",
             )
-            return
+            if not browse:
+                return
+            files = filedialog.askopenfilenames(
+                title="Selecciona los archivos que faltan",
+                filetypes=[
+                    ("Archivos comprimidos", "*.7z *.zip *.rar"),
+                    ("Todos", "*.*"),
+                ],
+            )
+            if not files:
+                return
+            missing_by_name = {s.archive.lower(): s for s in still_missing}
+            missing_by_hash = {s.archive_sha256.upper(): s for s in still_missing}
+            for fpath in files:
+                p = Path(fpath)
+                src = missing_by_name.get(p.name.lower())
+                if src:
+                    self.archives[(src.nexus_mod_id, src.nexus_file_id)] = p
+                    continue
+                try:
+                    h = sha256_file(p).upper()
+                    src = missing_by_hash.get(h)
+                    if src:
+                        self.archives[(src.nexus_mod_id, src.nexus_file_id)] = p
+                except Exception:
+                    pass
+            still_missing = [
+                s for s in self.manifest.sources
+                if (s.nexus_mod_id, s.nexus_file_id) not in self.archives
+            ]
 
         if is_game_process_running():
             messagebox.showwarning(
