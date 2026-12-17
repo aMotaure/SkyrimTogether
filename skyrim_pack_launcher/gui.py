@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.2.8"
+LAUNCHER_VERSION = "1.2.9"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -879,13 +879,20 @@ class LauncherApp:
 
         self._populate_mod_checkboxes()
 
-        # Fila inferior: verificar/reparar/revertir
+        # Fila inferior: reparar/verificar/revertir
         bottom = tk.Frame(page, bg=PAL["panel"])
         bottom.pack(fill="x", pady=(4, 0))
 
+        tk.Button(
+            bottom, text="  REPARAR INSTALACION  ",
+            font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["warning"],
+            activeforeground=PAL["bg"], activebackground=PAL["accent"],
+            bd=0, cursor="hand2", padx=8, pady=4,
+            command=self._cmd_repair,
+        ).pack(side="left")
+
         for text, cmd in [
             ("Verificar", self._cmd_verify),
-            ("Reparar", self._cmd_repair),
             ("Revertir", self._cmd_revert),
         ]:
             tk.Button(
@@ -1853,28 +1860,53 @@ class LauncherApp:
         self._run_threaded(self._do_repair)
 
     def _do_repair(self) -> None:
-        self._log("Verificando para reparar...")
+        self.root.after(0, lambda: self._set_progress(0, 1, "Verificando archivos instalados..."))
         vr = verify_pack(
             self.manifest, self.game_info.data_dir,
-            progress_cb=lambda c, t: self._set_progress(c, t),
+            progress_cb=lambda c, t: self._set_progress(c, t, f"Verificando: {c}/{t}"),
         )
+        n_bad = len(vr.missing) + len(vr.corrupted)
         if vr.is_clean:
-            self._log("No hay nada que reparar.")
+            self.root.after(0, lambda: messagebox.showinfo(
+                "Reparar", f"Todo OK — {self.manifest.asset_count} archivos verificados, 0 problemas.",
+                parent=self.root,
+            ))
             self._reset_progress()
             return
-        found = scan_downloads(self.downloads_path, self.manifest)
+
+        self.root.after(0, lambda: self._set_progress(0, 1, f"Encontrados {n_bad} problemas, buscando archivos..."))
+        search_folders = []
+        seen = set()
+        for f in [self._pack_dir, self.downloads_path, Path.home() / "Downloads"]:
+            key = str(f).lower()
+            if key not in seen and f.is_dir():
+                seen.add(key)
+                search_folders.append(f)
+        unverified: set[tuple[int, int]] = set()
+        found = scan_multiple_folders(search_folders, self.manifest, unverified=unverified)
         self.archives.update(found)
+
         staging = self.game_info.game_dir / LAUNCHER_DIR / "staging"
         repaired, errors = repair_pack(
             self.manifest, self.game_info.data_dir,
             self.archives, staging, vr, self.journal,
-            progress_cb=lambda c, t: self._set_progress(c, t),
+            progress_cb=lambda c, t: self._set_progress(c, t, f"Reparando: {c}/{t}"),
+            unverified=unverified if unverified else None,
         )
-        self._log(f"Reparados: {len(repaired)}")
-        if errors:
-            for a, r in errors[:5]:
-                self._log(f"  X {a.data_path}: {r}")
         self._reset_progress()
+        if errors:
+            msgs = "\n".join(f"  {a.data_path}: {r}" for a, r in errors[:8])
+            self.root.after(0, lambda: messagebox.showwarning(
+                "Reparacion parcial",
+                f"Reparados: {len(repaired)}\nErrores: {len(errors)}\n\n{msgs}",
+                parent=self.root,
+            ))
+        else:
+            self.root.after(0, lambda: messagebox.showinfo(
+                "Reparacion completa",
+                f"Reparados {len(repaired)} archivos. Todo OK.",
+                parent=self.root,
+            ))
 
     # -- Pack: revertir --
 

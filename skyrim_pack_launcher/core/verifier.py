@@ -75,6 +75,7 @@ def repair_pack(
     journal: Journal | None,
     *,
     progress_cb: Callable[[int, int], None] | None = None,
+    unverified: set[tuple[int, int]] | None = None,
 ) -> tuple[list[Asset], list[tuple[Asset, str]]]:
     """Repara archivos faltantes o dañados del pack.
 
@@ -109,8 +110,9 @@ def repair_pack(
                 errors.append((a, "archivo fuente no disponible para reparar"))
             continue
 
+        skip_hash = unverified is not None and key in unverified
         ok_extracted, extract_errors = extract_assets_from_archive(
-            archive_path, assets, staging_dir
+            archive_path, assets, staging_dir, skip_hash_check=skip_hash,
         )
         errors.extend(extract_errors)
 
