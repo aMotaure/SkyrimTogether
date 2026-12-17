@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.3.2"
+LAUNCHER_VERSION = "1.3.3"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -482,6 +482,7 @@ class LauncherApp:
                 image=self._images["marco-accion"], compound="center"
             )
         self.btn_jugar.pack(side="left", padx=(12, 0))
+        self._update_play_button()
 
         # Boton buscar (solo si no se detecto)
         if not self.game_info:
@@ -566,14 +567,6 @@ class LauncherApp:
                 PAL["warning"],
             )
 
-        # Together But Better scripts
-        if is_tbb_installed(self._pack_dir):
-            self._status_label(
-                self.status_frame, "✔",
-                "Together But Better: scripts listos",
-                PAL["success"],
-            )
-
     def _status_label(self, parent: tk.Frame, icon: str, text: str, color: str) -> None:
         row = tk.Frame(parent, bg=PAL["bg"], padx=8, pady=4)
         row.pack(anchor="w", fill="x", pady=2)
@@ -647,6 +640,26 @@ class LauncherApp:
                     for f in skse.iterdir() if f.is_file()
                 )
         return False
+
+    def _is_together_ready(self) -> bool:
+        if not self.game_info:
+            return False
+        return all(self._check_component(c) for c in TOGETHER_COMPONENTS)
+
+    def _update_play_button(self) -> None:
+        if not hasattr(self, "btn_jugar"):
+            return
+        ready = self._is_together_ready()
+        if ready:
+            self.btn_jugar.configure(
+                state="normal", cursor="hand2",
+                fg=PAL["accent"],
+            )
+        else:
+            self.btn_jugar.configure(
+                state="disabled", cursor="",
+                disabledforeground=PAL["muted"],
+            )
 
     # =========================================================
     #  PAGINA TOGETHER — checklist de componentes
@@ -1439,6 +1452,7 @@ class LauncherApp:
     def _refresh_status(self) -> None:
         self._build_status_display()
         self._refresh_pack_state()
+        self._update_play_button()
 
     def _run_threaded(self, fn: Callable, *args: object) -> None:
         threading.Thread(target=fn, args=args, daemon=True).start()
@@ -1456,6 +1470,9 @@ class LauncherApp:
         self._auto_detect()
         self._detect_pack()
         self._build_status_display()
+        self._update_play_button()
+        if hasattr(self, "together_list_frame"):
+            self._refresh_together_list()
 
     def _show_install_phase(self, text: str, color: str = "") -> None:
         color = color or PAL["muted"]
@@ -1624,15 +1641,29 @@ class LauncherApp:
             if not self.game_info:
                 return
 
+        if not self._is_together_ready():
+            missing = [
+                c["name"] for c in TOGETHER_COMPONENTS
+                if not self._check_component(c)
+            ]
+            messagebox.showwarning(
+                "Componentes faltantes",
+                "Instala estos componentes antes de jugar:\n\n"
+                + "\n".join(f"  - {n}" for n in missing)
+                + "\n\nVe a la pestana TOGETHER para instalarlos.",
+            )
+            self._show_page("together")
+            return
+
         exe = find_together_exe(self.game_info.game_dir)
 
         if not exe:
             messagebox.showinfo(
                 "Together no encontrado",
                 "No se encontro SkyrimTogether.exe.\n\n"
-                "Descarga e instala los componentes que aparecen\n"
-                "en la pantalla de inicio.",
+                "Ve a la pestana TOGETHER para instalarlo.",
             )
+            self._show_page("together")
             return
 
         ok, msg = validate_together_exe(exe)
