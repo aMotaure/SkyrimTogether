@@ -63,11 +63,16 @@ def scan_downloads(
                 pending_hashes.pop(h.upper(), None)
                 log.info(f"SCAN: encontrado por nombre+hash: {src.archive}")
             else:
-                found[key] = candidate
-                del pending_names[name_lower]
-                if unverified is not None:
-                    unverified.add(key)
-                log.info(f"SCAN: encontrado por nombre (version diferente): {src.archive}")
+                min_size = max(src.archive_size * 0.3, 1024 * 100)
+                actual_size = candidate.stat().st_size
+                if actual_size >= min_size:
+                    found[key] = candidate
+                    del pending_names[name_lower]
+                    if unverified is not None:
+                        unverified.add(key)
+                    log.info(f"SCAN: encontrado por nombre (version diferente, {actual_size} bytes): {src.archive}")
+                else:
+                    log.info(f"SCAN: descartado por tamaño ({actual_size} < {min_size:.0f}): {src.archive}")
         done += 1
         if progress_cb:
             progress_cb(done, total)

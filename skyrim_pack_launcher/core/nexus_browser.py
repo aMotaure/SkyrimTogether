@@ -55,6 +55,16 @@ class NexusBrowser:
             self._status("Selenium no disponible")
             return False
         try:
+            import concurrent.futures
+            self._status("Preparando navegador...")
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                future = pool.submit(ChromeDriverManager().install)
+                try:
+                    driver_path = future.result(timeout=15)
+                except concurrent.futures.TimeoutError:
+                    self._status("Timeout preparando chromedriver — modo manual")
+                    return False
+
             opts = Options()
             opts.add_argument("--start-maximized")
             opts.add_argument("--no-sandbox")
@@ -65,7 +75,7 @@ class NexusBrowser:
             })
             opts.add_experimental_option("excludeSwitches", ["enable-logging"])
 
-            service = Service(ChromeDriverManager().install())
+            service = Service(driver_path)
             self._driver = webdriver.Chrome(service=service, options=opts)
             self._status("Navegador iniciado")
             return True
