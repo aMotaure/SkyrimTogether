@@ -49,10 +49,17 @@ from .core.verifier import verify_pack, repair_pack, revert_pack
 # -- Musica --
 try:
     import pygame
-    pygame.mixer.init()
+    pygame.mixer.init(frequency=44100, size=-16, channels=2, buffer=4096)
     _MUSIC_OK = True
 except Exception:
     _MUSIC_OK = False
+
+# -- Video de fondo --
+try:
+    import cv2
+    _VIDEO_OK = True
+except Exception:
+    _VIDEO_OK = False
 
 # -- Paleta y fuentes --
 
@@ -131,9 +138,16 @@ class LauncherApp:
     def __init__(self) -> None:
         self.root = tk.Tk()
         self.root.title("Spanish World · Skyrim Together")
-        self.root.geometry("1280x720")
+        sw = self.root.winfo_screenwidth()
+        sh = self.root.winfo_screenheight()
+        x = (sw - 1280) // 2
+        y = (sh - 720) // 2
+        self.root.geometry(f"1280x720+{x}+{y}")
         self.root.minsize(1024, 600)
         self.root.configure(bg=PAL["bg"])
+        self._maximized = False
+        self._drag_data = {"x": 0, "y": 0}
+        self._restore_geo = f"1280x720+{x}+{y}"
 
         ico = _res_dir() / "SpanishWorld-Skyrim.ico"
         if ico.is_file():
@@ -163,8 +177,12 @@ class LauncherApp:
 
         # Construir interfaz
         self._load_images()
+        self._init_video()
         self._build_ui()
         self._start_music()
+        if self._video_cap:
+            self.root.after(500, self._animate_bg)
+        self.root.after(50, self._remove_titlebar)
 
     # ---------------------------------------------------------
     # Auto-deteccion: escanea registro + discos comunes
@@ -272,18 +290,47 @@ class LauncherApp:
                 pass
 
     # ---------------------------------------------------------
-    # Fondo: imagen anclada derecha + gradiente izquierda
+    # Fondo: video animado o imagen estatica con gradiente
     # ---------------------------------------------------------
 
-    def _make_bg(self, w: int, h: int) -> ImageTk.PhotoImage:
-        bg = self._bg_pil.copy()
-        bw, bh = bg.size
-        scale = max(w / bw, h / bh)
-        nw, nh = int(bw * scale), int(bh * scale)
-        bg = bg.resize((nw, nh), Image.LANCZOS)
-        x_off = nw - w
-        bg = bg.crop((x_off, 0, x_off + w, h))
+    def _init_video(self) -> None:
+        self._video_cap = None
+        self._video_frames: list[Image.Image] = []
+        self._video_fps = 24
+        self._grad_np: "None" = None
+        self._grad_np_size = (0, 0)
+        self._grad_cache: Image.Image | None = None
+        self._grad_cache_size = (0, 0)
+        if not _VIDEO_OK:
+            return
+        mp4 = _res_dir() / "SpanishWorld-Skyrim-Mar-de-Nubes-V12.mp4"
+        if not mp4.is_file():
+            return
+        cap = cv2.VideoCapture(str(mp4))
+        if not cap.isOpened():
+            return
+        self._video_fps = cap.get(cv2.CAP_PROP_FPS) or 24
+        self._video_cap = cap
+        self._next_frame: bytes | None = None
+        self._frame_thread: threading.Thread | None = None
 
+    def _build_grad_np(self, w: int, h: int):
+        import numpy as np
+        if self._grad_np is not None and self._grad_np_size == (w, h):
+            return self._grad_np
+        alpha = np.zeros((h, w), dtype=np.float32)
+        fade = int(w * 0.62)
+        for x in range(fade):
+            t = x / fade
+            alpha[:, x] = (235 * (1 - t ** 1.5)) / 255.0
+        rgb_overlay = np.full((h, w, 3), [10, 18, 29], dtype=np.uint8)
+        self._grad_np = (rgb_overlay, alpha)
+        self._grad_np_size = (w, h)
+        return self._grad_np
+
+    def _make_grad(self, w: int, h: int) -> Image.Image:
+        if self._grad_cache and self._grad_cache_size == (w, h):
+            return self._grad_cache
         grad = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(grad)
         fade = int(w * 0.62)
@@ -291,8 +338,67 @@ class LauncherApp:
             t = x / fade
             a = int(235 * (1 - t ** 1.5))
             draw.line([(x, 0), (x, h)], fill=(10, 18, 29, a))
-        bg = Image.alpha_composite(bg, grad)
+        self._grad_cache = grad
+        self._grad_cache_size = (w, h)
+        return grad
+
+    def _make_bg(self, w: int, h: int, frame: Image.Image | None = None) -> ImageTk.PhotoImage:
+        bg = (frame or self._bg_pil).copy().convert("RGBA")
+        bw, bh = bg.size
+        scale = max(w / bw, h / bh)
+        nw, nh = int(bw * scale), int(bh * scale)
+        bg = bg.resize((nw, nh), Image.BILINEAR)
+        x_off = nw - w
+        bg = bg.crop((x_off, 0, x_off + w, h))
+        bg = Image.alpha_composite(bg, self._make_grad(w, h))
         return ImageTk.PhotoImage(bg.convert("RGB"))
+
+    def _process_video_frame(self, raw, w: int, h: int) -> bytes:
+        import numpy as np
+        bh, bw = raw.shape[:2]
+        scale = max(w / bw, h / bh)
+        nw, nh = int(bw * scale), int(bh * scale)
+        resized = cv2.resize(raw, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        x_off = nw - w
+        cropped = resized[:h, x_off:x_off + w]
+        rgb = cv2.cvtColor(cropped, cv2.COLOR_BGR2RGB)
+        overlay, alpha = self._build_grad_np(w, h)
+        a3 = alpha[:, :, np.newaxis]
+        blended = (rgb.astype(np.float32) * (1 - a3) + overlay.astype(np.float32) * a3).astype(np.uint8)
+        return blended.tobytes()
+
+    def _prepare_next_frame(self, w: int, h: int) -> None:
+        if not self._video_cap:
+            return
+        ret, raw = self._video_cap.read()
+        if not ret:
+            self._video_cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ret, raw = self._video_cap.read()
+            if not ret:
+                self._next_frame = None
+                return
+        self._next_frame = self._process_video_frame(raw, w, h)
+
+    def _animate_bg(self) -> None:
+        if not self._video_cap:
+            return
+        w = self.root.winfo_width()
+        h = self.root.winfo_height()
+        if w < 400 or h < 300:
+            self.root.after(int(1000 / self._video_fps), self._animate_bg)
+            return
+        if self._frame_thread and self._frame_thread.is_alive():
+            self.root.after(5, self._animate_bg)
+            return
+        if self._next_frame:
+            img = Image.frombytes("RGB", (w, h), self._next_frame)
+            self._bg_photo = ImageTk.PhotoImage(img)
+            self.canvas.itemconfig(self._bg_id, image=self._bg_photo)
+        self._frame_thread = threading.Thread(
+            target=self._prepare_next_frame, args=(w, h), daemon=True
+        )
+        self._frame_thread.start()
+        self.root.after(int(1000 / self._video_fps), self._animate_bg)
 
     # ---------------------------------------------------------
     # Construccion de la interfaz
@@ -320,6 +426,36 @@ class LauncherApp:
                 text="SKYRIM TOGETHER",
                 font=(F_UI, 9), fill=PAL["primary"],
             )
+
+        # Botones de ventana sobre el canvas (estilo runas nordicas)
+        self._wnd_btn_ids: list[int] = []
+        self._wnd_shadow_ids: list[int] = []
+        btn_data = [
+            ("\u2014", self._wnd_minimize, 1180),
+            ("\u25FB", self._wnd_maximize, 1212),
+            ("\u2715", self._wnd_close, 1244),
+        ]
+        for sym, cmd, x in btn_data:
+            for dx, dy, col in [(1, 1, "#000000"), (0, 0, PAL["accent"])]:
+                sid = self.canvas.create_text(
+                    x + dx, 18 + dy, text=sym, font=(F_TITLE, 16),
+                    fill=col, anchor="n",
+                )
+                if dx:
+                    self._wnd_shadow_ids.append(sid)
+                else:
+                    self._wnd_btn_ids.append(sid)
+                    self.canvas.tag_bind(sid, "<Button-1>", lambda _, c=cmd: c())
+                    self.canvas.tag_bind(sid, "<Enter>", lambda _, t=sid, s=sym:
+                        self.canvas.itemconfig(t, fill=PAL["warning"] if s != "\u2715" else "#E84855"))
+                    self.canvas.tag_bind(sid, "<Leave>", lambda _, t=sid:
+                        self.canvas.itemconfig(t, fill=PAL["accent"]))
+                    self.canvas.tag_raise(sid)
+
+        # Drag para mover la ventana (zona superior del canvas)
+        self.canvas.bind("<ButtonPress-1>", self._drag_start)
+        self.canvas.bind("<B1-Motion>", self._drag_move)
+        self.canvas.bind("<Double-Button-1>", lambda _: self._wnd_maximize())
 
         # Marco-hero (decorativo, detras del panel)
         self._marco_photo = None
@@ -387,6 +523,23 @@ class LauncherApp:
         # Controles de musica (esquina inferior derecha)
         self._build_music_controls()
 
+        # Grip de resize (esquina inferior derecha)
+        self._grip_shadow = self.canvas.create_text(
+            1275, 715, text="\u2921", font=(F_UI, 16, "bold"),
+            fill="#000000", anchor="se",
+        )
+        self._grip_id = self.canvas.create_text(
+            1274, 714, text="\u2921", font=(F_UI, 16, "bold"),
+            fill=PAL["accent"], anchor="se",
+        )
+        for gid in (self._grip_shadow, self._grip_id):
+            self.canvas.tag_bind(gid, "<ButtonPress-1>", self._grip_start)
+            self.canvas.tag_bind(gid, "<B1-Motion>", self._grip_drag)
+        self.canvas.tag_bind(self._grip_id, "<Enter>", lambda _:
+            self.canvas.itemconfig(self._grip_id, fill=PAL["warning"]))
+        self.canvas.tag_bind(self._grip_id, "<Leave>", lambda _:
+            self.canvas.itemconfig(self._grip_id, fill=PAL["accent"]))
+
         self.root.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, _evt: tk.Event = None) -> None:
@@ -400,8 +553,10 @@ class LauncherApp:
         if w < 400 or h < 300:
             return
 
-        self._bg_photo = self._make_bg(w, h)
-        self.canvas.itemconfig(self._bg_id, image=self._bg_photo)
+        if not self._video_cap:
+            self._bg_photo = self._make_bg(w, h)
+            self.canvas.itemconfig(self._bg_id, image=self._bg_photo)
+        self._grad_cache_size = (0, 0)
 
         pw = max(420, min(580, int(w * 0.42)))
         ph = h - 170
@@ -418,6 +573,91 @@ class LauncherApp:
         if hasattr(self, "_music_win"):
             self.canvas.coords(self._music_win, w, h)
             self.canvas.itemconfig(self._music_win, width=180)
+
+        offsets = [100, 68, 36]
+        for i, tid in enumerate(self._wnd_btn_ids):
+            self.canvas.coords(tid, w - offsets[i], 18)
+        for i, sid in enumerate(self._wnd_shadow_ids):
+            self.canvas.coords(sid, w - offsets[i] + 1, 19)
+
+        self.canvas.coords(self._grip_shadow, w - 5, h - 5)
+        self.canvas.coords(self._grip_id, w - 6, h - 6)
+
+    # ---------------------------------------------------------
+    # Ventana sin bordes: drag, minimizar, maximizar, cerrar
+    # ---------------------------------------------------------
+
+    def _drag_start(self, event: tk.Event) -> None:
+        if event.y > 100:
+            return
+        self._drag_data["x"] = event.x
+        self._drag_data["y"] = event.y
+
+    def _drag_move(self, event: tk.Event) -> None:
+        if self._maximized:
+            return
+        dx = event.x - self._drag_data["x"]
+        dy = event.y - self._drag_data["y"]
+        x = self.root.winfo_x() + dx
+        y = self.root.winfo_y() + dy
+        self.root.geometry(f"+{x}+{y}")
+
+    def _remove_titlebar(self) -> None:
+        import ctypes
+        GWL_STYLE = -16
+        WS_CAPTION = 0x00C00000
+        WS_THICKFRAME = 0x00040000
+        WS_MINIMIZEBOX = 0x00020000
+        WS_MAXIMIZEBOX = 0x00010000
+        WS_SYSMENU = 0x00080000
+        SWP_FRAMECHANGED = 0x0020
+        SWP_NOMOVE = 0x0002
+        SWP_NOSIZE = 0x0001
+        SWP_NOZORDER = 0x0004
+        self.root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
+        style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_STYLE)
+        style = (style & ~WS_CAPTION) | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU
+        ctypes.windll.user32.SetWindowLongW(hwnd, GWL_STYLE, style)
+        ctypes.windll.user32.SetWindowPos(
+            hwnd, 0, 0, 0, 0, 0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
+        )
+
+    def _grip_start(self, event: tk.Event) -> None:
+        self._grip_x = event.x
+        self._grip_y = event.y
+
+    def _grip_drag(self, event: tk.Event) -> None:
+        if self._maximized:
+            return
+        dx = event.x - self._grip_x
+        dy = event.y - self._grip_y
+        w = max(1024, self.root.winfo_width() + dx)
+        h = max(600, self.root.winfo_height() + dy)
+        self.root.geometry(f"{w}x{h}")
+
+    def _wnd_minimize(self) -> None:
+        self.root.iconify()
+
+    def _wnd_maximize(self) -> None:
+        if self._maximized:
+            self.root.geometry(self._restore_geo)
+            self._maximized = False
+        else:
+            self._restore_geo = self.root.geometry()
+            sw = self.root.winfo_screenwidth()
+            sh = self.root.winfo_screenheight()
+            self.root.geometry(f"{sw}x{sh}+0+0")
+            self._maximized = True
+
+    def _wnd_close(self) -> None:
+        if _MUSIC_OK:
+            try:
+                pygame.mixer.music.stop()
+            except Exception:
+                pass
+        self.root.destroy()
 
     def _show_page(self, page_id: str) -> None:
         for p in self._pages.values():
