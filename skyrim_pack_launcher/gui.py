@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.3.3"
+LAUNCHER_VERSION = "1.3.4"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -45,6 +45,14 @@ from .mod_catalog import get_mod_info, get_categories_with_mods
 from .core.safety import is_game_process_running
 from .core.tbb_updater import check_tbb_update, download_tbb_scripts, is_tbb_installed, get_tbb_dir
 from .core.verifier import verify_pack, repair_pack, revert_pack
+
+# -- Musica --
+try:
+    import pygame
+    pygame.mixer.init()
+    _MUSIC_OK = True
+except Exception:
+    _MUSIC_OK = False
 
 # -- Paleta y fuentes --
 
@@ -145,6 +153,8 @@ class LauncherApp:
         self._images: dict[str, ImageTk.PhotoImage] = {}
         self._resize_job: str | None = None
         self._current_page = "inicio"
+        self._music_volume = 0.3
+        self._music_muted = False
 
         # Auto-carga y deteccion
         self._load_manifest()
@@ -154,6 +164,7 @@ class LauncherApp:
         # Construir interfaz
         self._load_images()
         self._build_ui()
+        self._start_music()
 
     # ---------------------------------------------------------
     # Auto-deteccion: escanea registro + discos comunes
@@ -373,6 +384,9 @@ class LauncherApp:
         # Barra de progreso (abajo del todo)
         self._build_progress_bar()
 
+        # Controles de musica (esquina inferior derecha)
+        self._build_music_controls()
+
         self.root.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, _evt: tk.Event = None) -> None:
@@ -399,7 +413,11 @@ class LauncherApp:
             self.canvas.itemconfig(self._marco_id, image=self._marco_photo)
 
         self.canvas.coords(self._progress_win, 0, h)
-        self.canvas.itemconfig(self._progress_win, width=w)
+        self.canvas.itemconfig(self._progress_win, width=max(100, w - 180))
+
+        if hasattr(self, "_music_win"):
+            self.canvas.coords(self._music_win, w, h)
+            self.canvas.itemconfig(self._music_win, width=180)
 
     def _show_page(self, page_id: str) -> None:
         for p in self._pages.values():
@@ -1382,6 +1400,65 @@ class LauncherApp:
             self.lbl_pack_state.configure(
                 text="Pack no instalado", fg=PAL["muted"]
             )
+
+    # ---------------------------------------------------------
+    # Musica de fondo
+    # ---------------------------------------------------------
+
+    def _start_music(self) -> None:
+        if not _MUSIC_OK:
+            return
+        mp3 = _res_dir() / "Skyrim-8bit.mp3"
+        if not mp3.is_file():
+            return
+        try:
+            pygame.mixer.music.load(str(mp3))
+            pygame.mixer.music.set_volume(self._music_volume)
+            pygame.mixer.music.play(loops=-1)
+        except Exception:
+            log.warning("No se pudo reproducir la musica de fondo")
+
+    def _build_music_controls(self) -> None:
+        mf = tk.Frame(self.canvas, bg=PAL["bg"])
+        self._music_win = self.canvas.create_window(
+            1280, 720, anchor="se", window=mf, width=180, height=28
+        )
+
+        self.btn_mute = tk.Label(
+            mf, text="\u266B", font=(F_UI, 11),
+            fg=PAL["primary"], bg=PAL["bg"], cursor="hand2",
+        )
+        self.btn_mute.pack(side="left", padx=(6, 2))
+        self.btn_mute.bind("<Button-1>", lambda _: self._toggle_mute())
+
+        self.vol_scale = tk.Scale(
+            mf, from_=0, to=100, orient="horizontal",
+            showvalue=False, sliderlength=12, width=10, length=110,
+            bg=PAL["bg"], fg=PAL["primary"],
+            troughcolor=PAL["border"], highlightthickness=0,
+            activebackground=PAL["primary"], bd=0,
+            command=self._set_volume,
+        )
+        self.vol_scale.set(int(self._music_volume * 100))
+        self.vol_scale.pack(side="left", padx=(0, 6))
+
+    def _toggle_mute(self) -> None:
+        if not _MUSIC_OK:
+            return
+        self._music_muted = not self._music_muted
+        if self._music_muted:
+            pygame.mixer.music.set_volume(0)
+            self.btn_mute.configure(fg=PAL["muted"], text="\u2715")
+        else:
+            pygame.mixer.music.set_volume(self._music_volume)
+            self.btn_mute.configure(fg=PAL["primary"], text="\u266B")
+
+    def _set_volume(self, val: str) -> None:
+        if not _MUSIC_OK:
+            return
+        self._music_volume = int(val) / 100
+        if not self._music_muted:
+            pygame.mixer.music.set_volume(self._music_volume)
 
     # ---------------------------------------------------------
     # Barra de progreso global

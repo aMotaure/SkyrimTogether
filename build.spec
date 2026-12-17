@@ -18,9 +18,10 @@ a = Analysis(
         ('Recursos-Visuales/PNG', 'Recursos-Visuales/PNG'),
         ('Recursos-Visuales/fondo-skyrim.png', 'Recursos-Visuales'),
         ('Recursos-Visuales/SpanishWorld-Skyrim.ico', 'Recursos-Visuales'),
+        ('Recursos-Visuales/Skyrim-8bit.mp3', 'Recursos-Visuales'),
     ],
     hiddenimports=collect_submodules('skyrim_pack_launcher') + [
-        'py7zr', 'rarfile', 'PIL',
+        'py7zr', 'rarfile', 'PIL', 'pygame',
         'selenium', 'selenium.webdriver', 'selenium.webdriver.chrome',
         'selenium.webdriver.chrome.service', 'selenium.webdriver.chrome.options',
         'selenium.webdriver.common.by', 'selenium.common.exceptions',
