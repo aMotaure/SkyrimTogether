@@ -169,8 +169,7 @@ class LauncherApp:
         self._images: dict[str, ImageTk.PhotoImage] = {}
         self._resize_job: str | None = None
         self._current_page = "inicio"
-        self._music_volume = 0.3
-        self._music_muted = False
+        self._music_volume, self._music_muted = self._load_music_prefs()
 
         # Auto-carga y deteccion
         self._load_manifest()
@@ -1647,6 +1646,24 @@ class LauncherApp:
     # Musica de fondo
     # ---------------------------------------------------------
 
+    _MUSIC_PREFS = _LOG_DIR / "music_prefs.json"
+
+    def _load_music_prefs(self) -> tuple[float, bool]:
+        try:
+            data = json.loads(self._MUSIC_PREFS.read_text())
+            return float(data.get("volume", 0.3)), bool(data.get("muted", False))
+        except Exception:
+            return 0.3, False
+
+    def _save_music_prefs(self) -> None:
+        try:
+            self._MUSIC_PREFS.write_text(json.dumps({
+                "volume": self._music_volume,
+                "muted": self._music_muted,
+            }))
+        except Exception:
+            pass
+
     def _start_music(self) -> None:
         if not _MUSIC_OK:
             return
@@ -1655,7 +1672,7 @@ class LauncherApp:
             return
         try:
             pygame.mixer.music.load(str(mp3))
-            pygame.mixer.music.set_volume(self._music_volume)
+            pygame.mixer.music.set_volume(0 if self._music_muted else self._music_volume)
             pygame.mixer.music.play(loops=-1)
         except Exception:
             log.warning("No se pudo reproducir la musica de fondo")
@@ -1667,8 +1684,9 @@ class LauncherApp:
         )
 
         self.btn_mute = tk.Label(
-            mf, text="\u266B", font=(F_UI, 11),
-            fg=PAL["primary"], bg=PAL["bg"], cursor="hand2",
+            mf, text="\u2715" if self._music_muted else "\u266B", font=(F_UI, 11),
+            fg=PAL["muted"] if self._music_muted else PAL["primary"],
+            bg=PAL["bg"], cursor="hand2",
         )
         self.btn_mute.pack(side="left", padx=(6, 2))
         self.btn_mute.bind("<Button-1>", lambda _: self._toggle_mute())
@@ -1694,6 +1712,7 @@ class LauncherApp:
         else:
             pygame.mixer.music.set_volume(self._music_volume)
             self.btn_mute.configure(fg=PAL["primary"], text="\u266B")
+        self._save_music_prefs()
 
     def _set_volume(self, val: str) -> None:
         if not _MUSIC_OK:
@@ -1701,6 +1720,7 @@ class LauncherApp:
         self._music_volume = int(val) / 100
         if not self._music_muted:
             pygame.mixer.music.set_volume(self._music_volume)
+        self._save_music_prefs()
 
     # ---------------------------------------------------------
     # Barra de progreso global
