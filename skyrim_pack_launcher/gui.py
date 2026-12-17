@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.3.1"
+LAUNCHER_VERSION = "1.3.2"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -661,30 +661,23 @@ class LauncherApp:
             font=(F_TITLE, 20, "bold"), fg=PAL["text"], bg=PAL["panel"],
         ).pack(anchor="w")
 
-        # Installer local
-        if self.together_zip:
-            inst_box = tk.Frame(page, bg=PAL["bg"], padx=8, pady=6)
-            inst_box.pack(fill="x", pady=(4, 6))
-            tk.Label(
-                inst_box, text="✔ Instalador local disponible",
-                font=(F_UI, 10, "bold"), fg=PAL["success"], bg=PAL["bg"],
-            ).pack(anchor="w")
-            tk.Label(
-                inst_box, text=str(self.together_zip.name),
-                font=(F_UI, 8), fg=PAL["muted"], bg=PAL["bg"],
-            ).pack(anchor="w")
-            tk.Label(
-                inst_box,
-                text="Contiene Address Library, Together Reborn y But Better v1.4.3.\n"
-                     "Ejecuta Install.cmd desde el ZIP para instalar los componentes.",
-                font=(F_UI, 9), fg=PAL["text"], bg=PAL["bg"],
-                wraplength=420, justify="left",
-            ).pack(anchor="w", pady=(4, 0))
-        else:
-            tk.Label(
-                page, text="Instalador no localizado en la carpeta de respaldo.",
-                font=(F_UI, 9), fg=PAL["warning"], bg=PAL["panel"],
-            ).pack(anchor="w", pady=(2, 6))
+        tk.Label(
+            page,
+            text="Instala SKSE, Address Library, Together Reborn\n"
+                 "y But Better v1.4.3 desde este launcher.",
+            font=(F_UI, 9), fg=PAL["muted"], bg=PAL["panel"],
+            justify="left",
+        ).pack(anchor="w", pady=(2, 6))
+
+        # Boton principal de instalacion
+        self.btn_tbb_install = tk.Button(
+            page, text="  INSTALAR / ACTUALIZAR TOGETHER  ",
+            font=(F_UI, 11, "bold"), fg=PAL["bg"], bg="#8E44AD",
+            activeforeground=PAL["bg"], activebackground="#6C3483",
+            bd=0, cursor="hand2", padx=16, pady=8,
+            command=self._cmd_tbb_install,
+        )
+        self.btn_tbb_install.pack(anchor="w", pady=(0, 8))
 
         tk.Label(
             page, text="Componentes detectados:",
@@ -705,19 +698,12 @@ class LauncherApp:
         ).pack(side="left")
 
         guide_lbl = tk.Label(
-            bottom, text="Abrir guía de instalación",
+            bottom, text="Abrir guia de instalacion",
             font=(F_UI, 9, "underline"), fg=PAL["primary"],
             bg=PAL["panel"], cursor="hand2",
         )
         guide_lbl.pack(side="left", padx=(12, 0))
         guide_lbl.bind("<Button-1>", lambda _: self._open_url(TOGETHER_GUIDE))
-        tk.Label(
-            page,
-            text="But Better v1.4.3 · El ajuste de respawn en Skyrim.ini\n"
-                 "está pendiente de verificar en esta instalación.",
-            font=(F_UI, 9), fg=PAL["muted"], bg=PAL["panel"],
-            justify="left",
-        ).pack(anchor="w", pady=6)
 
     def _refresh_together_list(self) -> None:
         for w in self.together_list_frame.winfo_children():
@@ -2134,7 +2120,7 @@ class LauncherApp:
         ).pack(side="left", padx=(4, 12))
 
         self._tbb_btn = tk.Button(
-            banner, text="  ACTUALIZAR SCRIPTS  ",
+            banner, text="  INSTALAR AHORA  ",
             font=(F_UI, 9, "bold"), fg="#6C3483", bg=PAL["text"],
             activeforeground=PAL["bg"], activebackground=PAL["text"],
             bd=0, cursor="hand2", padx=8, pady=2,
@@ -2170,13 +2156,14 @@ class LauncherApp:
         if hasattr(self, "_tbb_banner"):
             self._tbb_banner.pack_forget()
             del self._tbb_banner
-        tbb_dir = get_tbb_dir(self._pack_dir)
-        messagebox.showinfo(
-            "Together But Better",
-            f"{count} scripts actualizados en:\n{tbb_dir}\n\n"
-            "Ejecuta Install.cmd para instalar/actualizar Together But Better.",
-        )
         self._show_tbb_status(True)
+        ok = messagebox.askyesno(
+            "Together But Better",
+            f"{count} scripts actualizados.\n\n"
+            "¿Instalar/actualizar Together But Better ahora?",
+        )
+        if ok:
+            self._run_tbb_install()
 
     def _show_tbb_status(self, installed: bool) -> None:
         if installed:
@@ -2185,6 +2172,67 @@ class LauncherApp:
                 "Together But Better: scripts listos",
                 PAL["success"],
             )
+
+    def _cmd_tbb_install(self) -> None:
+        """Descarga scripts TBB si faltan y lanza la instalacion."""
+        tbb_dir = get_tbb_dir(self._pack_dir)
+        ps1 = tbb_dir / "Install-SkyrimTogetherButBetter.ps1"
+
+        if not ps1.is_file():
+            self.btn_tbb_install.configure(
+                state="disabled", text="  DESCARGANDO SCRIPTS...  ",
+            )
+
+            def _download_then_install() -> None:
+                try:
+                    _, remote_sha, _ = check_tbb_update(self._pack_dir)
+                    if remote_sha:
+                        download_tbb_scripts(self._pack_dir, remote_sha)
+                    self.root.after(0, self._run_tbb_install)
+                except Exception as e:
+                    log.error(f"TBB download for install: {e}")
+                    self.root.after(0, lambda: messagebox.showerror(
+                        "Error", f"No se pudieron descargar los scripts:\n{e}"))
+                finally:
+                    self.root.after(0, lambda: self.btn_tbb_install.configure(
+                        state="normal",
+                        text="  INSTALAR / ACTUALIZAR TOGETHER  ",
+                    ))
+
+            threading.Thread(target=_download_then_install, daemon=True).start()
+            return
+
+        self._run_tbb_install()
+
+    def _run_tbb_install(self) -> None:
+        """Ejecuta el script de instalacion de Together But Better."""
+        import subprocess
+
+        tbb_dir = get_tbb_dir(self._pack_dir)
+        ps1 = tbb_dir / "Install-SkyrimTogetherButBetter.ps1"
+
+        if not ps1.is_file():
+            messagebox.showerror(
+                "Error",
+                "Script de instalacion no encontrado.\n"
+                "Pulsa el boton de nuevo para descargarlo.",
+            )
+            return
+
+        log.info(f"TBB: ejecutando {ps1}")
+        try:
+            subprocess.Popen(
+                [
+                    "powershell", "-ExecutionPolicy", "Bypass",
+                    "-File", str(ps1),
+                ],
+                cwd=str(tbb_dir),
+                creationflags=subprocess.CREATE_NEW_CONSOLE,
+            )
+            self._toast("Instalador de Together abierto — sigue las instrucciones en la ventana", 6000)
+        except Exception as e:
+            log.error(f"TBB: error ejecutando script: {e}")
+            messagebox.showerror("Error", f"No se pudo ejecutar el instalador:\n{e}")
 
     def run(self) -> None:
         self._check_update()
