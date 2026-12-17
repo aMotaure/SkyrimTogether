@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img src="Recursos-Visuales/Vista-previa-launcher-skyrim.jpg" width="860" alt="Captura del launcher">
+  <img src="Recursos-Visuales/screenshot-launcher.png" width="860" alt="Captura del launcher">
 </p>
 
 ---
