@@ -15,7 +15,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.3.7"
+LAUNCHER_VERSION = "1.3.8"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -240,7 +240,7 @@ class LauncherApp:
             if candidate.is_dir():
                 has_archives = any(
                     f.suffix.lower() in (".7z", ".rar", ".zip")
-                    for f in candidate.iterdir() if f.is_file()
+                    for f in candidate.rglob("*") if f.is_file()
                 )
                 if has_archives:
                     return candidate
@@ -753,6 +753,13 @@ class LauncherApp:
                 bd=0, cursor="hand2",
                 command=self._cmd_select_game,
             ).pack(side="left", padx=(16, 0))
+
+        tk.Button(
+            btn_box, text=" Carpeta mods ",
+            font=(F_UI, 9), fg=PAL["text"], bg=PAL["panel"],
+            bd=0, cursor="hand2",
+            command=self._cmd_open_pack_dir,
+        ).pack(side="left", padx=(16, 0))
 
         # Info
         tk.Label(
@@ -2022,6 +2029,14 @@ class LauncherApp:
                 state="normal", text="   INSTALAR   "
             ))
 
+    def _cmd_open_pack_dir(self) -> None:
+        """Abre la carpeta del pack en el explorador de archivos."""
+        import os
+        d = self._pack_dir
+        if not d.is_dir():
+            d = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path.cwd()
+        os.startfile(str(d))
+
     def _cmd_play(self) -> None:
         if not self.game_info:
             self._cmd_select_game()
@@ -2236,12 +2251,24 @@ class LauncherApp:
             self.journal = journal
             self.root.after(0, self._refresh_status)
             if errors:
-                msgs = "\n".join(f"  {a.data_path}: {r}" for a, r in errors[:8])
-                self.root.after(0, lambda: messagebox.showwarning(
-                    "Instalacion parcial",
-                    f"Instalado con {len(errors)} errores:\n{msgs}",
-                    parent=self.root,
-                ))
+                by_source: dict[str, int] = {}
+                for _a, reason in errors:
+                    src_name = reason.split(": ", 1)[-1] if ": " in reason else reason
+                    by_source[src_name] = by_source.get(src_name, 0) + 1
+                summary = "\n".join(
+                    f"  · {name} ({count} archivos)" for name, count in list(by_source.items())[:8]
+                )
+                pack_dir = str(self._pack_dir)
+                def _show_partial_error():
+                    messagebox.showwarning(
+                        "Instalacion parcial",
+                        f"Instalado con {len(errors)} errores:\n{summary}\n\n"
+                        f"Los archivos del pack deben estar en:\n{pack_dir}\n\n"
+                        "Puedes buscarlos con el boton 'Abrir carpeta mods'\n"
+                        "o reinstalar los que falten.",
+                        parent=self.root,
+                    )
+                self.root.after(0, _show_partial_error)
             else:
                 self.root.after(0, lambda: messagebox.showinfo(
                     "Listo",

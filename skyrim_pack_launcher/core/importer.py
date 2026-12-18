@@ -45,9 +45,12 @@ def scan_downloads(
     total = len(pending_names)
     done = 0
 
-    # --- Pasada 1: nombre exacto ---
+    # --- Pasada 1: nombre exacto (busca en raíz y subcarpetas) ---
     for name_lower, src in list(pending_names.items()):
         candidate = folder / src.archive
+        if not candidate.is_file():
+            matches = list(folder.rglob(src.archive))
+            candidate = matches[0] if matches else candidate
         if candidate.is_file():
             try:
                 h = sha256_file(candidate)
@@ -80,10 +83,32 @@ def scan_downloads(
     if not pending_hashes:
         return found
 
-    # --- Pasada 2: buscar por hash en todos los archivos ---
+    # --- Pasada 1b: nombre parcial (sin sufijo -modid-fileid) ---
+    if pending_names:
+        all_files = [
+            f for f in folder.iterdir()
+            if f.is_file() and f.suffix.lower() in _ARCHIVE_EXTS
+        ]
+        for candidate in all_files:
+            cname = candidate.name.lower()
+            if cname in {p.name.lower() for p in found.values()}:
+                continue
+            for name_lower, src in list(pending_names.items()):
+                base = src.archive.split("-" + str(src.nexus_mod_id))[0].lower()
+                if base and cname.startswith(base):
+                    key = (src.nexus_mod_id, src.nexus_file_id)
+                    found[key] = candidate
+                    del pending_names[name_lower]
+                    pending_hashes.pop(src.archive_sha256.upper(), None)
+                    if unverified is not None:
+                        unverified.add(key)
+                    log.info(f"SCAN: encontrado por nombre parcial: {candidate.name} → {src.archive}")
+                    break
+
+    # --- Pasada 2: buscar por hash en todos los archivos (recursivo) ---
     log.info(f"SCAN: {len(pending_hashes)} archivos no encontrados por nombre, buscando por hash...")
     candidates = [
-        f for f in folder.iterdir()
+        f for f in folder.rglob("*")
         if f.is_file() and f.suffix.lower() in _ARCHIVE_EXTS
         and f.name.lower() not in {p.name.lower() for p in found.values()}
     ]
