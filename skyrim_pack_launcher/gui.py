@@ -331,13 +331,14 @@ class LauncherApp:
             self._mark_welcome_done()
             win.destroy()
 
-        tk.Button(
-            win, text="  ENTENDIDO · EMPEZAR  ",
-            font=(F_UI, 12, "bold"), fg=PAL["bg"], bg=PAL["accent"],
+        btn_ok = tk.Button(
+            win, text="ENTENDIDO",
+            font=(F_UI, 14, "bold"), fg=PAL["bg"], bg=PAL["accent"],
             activeforeground=PAL["bg"], activebackground=PAL["warning"],
-            bd=0, cursor="hand2", padx=20, pady=8,
+            bd=0, cursor="hand2", pady=10,
             command=_close,
-        ).pack(pady=(8, 20))
+        )
+        btn_ok.pack(fill="x", padx=40, pady=(8, 20))
 
         win.protocol("WM_DELETE_WINDOW", _close)
 
@@ -853,20 +854,9 @@ class LauncherApp:
         self.install_phase_frame = tk.Frame(page, bg=PAL["panel"])
         self.install_phase_frame.pack(fill="x", pady=(4, 0))
 
-        # Botones: INSTALAR + JUGAR
+        # Boton JUGAR (unico boton principal)
         btn_box = tk.Frame(page, bg=PAL["panel"])
         btn_box.pack(anchor="w", pady=(8, 0))
-
-        self.btn_instalar = tk.Button(
-            btn_box, text="   INSTALAR   ",
-            font=(F_UI, 13, "bold"),
-            fg=PAL["bg"], bg=PAL["accent"],
-            activeforeground=PAL["bg"],
-            activebackground=PAL["warning"],
-            bd=0, cursor="hand2", padx=16, pady=8,
-            command=self._cmd_install_base,
-        )
-        self.btn_instalar.pack(side="left")
 
         self.btn_jugar = tk.Button(
             btn_box, text="   JUGAR   ",
@@ -881,7 +871,7 @@ class LauncherApp:
             self.btn_jugar.configure(
                 image=self._images["marco-accion"], compound="center"
             )
-        self.btn_jugar.pack(side="left", padx=(12, 0))
+        self.btn_jugar.pack(side="left")
         self._update_play_button()
 
         # Boton buscar (solo si no se detecto)
@@ -893,18 +883,33 @@ class LauncherApp:
                 command=self._cmd_select_game,
             ).pack(side="left", padx=(16, 0))
 
-        tk.Button(
-            btn_box, text=" Carpeta mods ",
-            font=(F_UI, 9), fg=PAL["text"], bg=PAL["panel"],
-            bd=0, cursor="hand2",
-            command=self._cmd_open_pack_dir,
-        ).pack(side="left", padx=(16, 0))
+        # Atajos a las otras pestanas
+        hint_box = tk.Frame(page, bg=PAL["panel"])
+        hint_box.pack(anchor="w", fill="x", pady=(10, 0))
 
-        # Info
         tk.Label(
-            page, text="Puedes jugar sin el pack visual · Mods en MODS GRÁFICOS",
-            font=(F_UI, 8), fg=PAL["muted"], bg=PAL["panel"],
-        ).pack(anchor="w", pady=(6, 0))
+            hint_box, text="Paso 1:",
+            font=(F_UI, 9, "bold"), fg=PAL["text"], bg=PAL["panel"],
+        ).pack(side="left")
+        lnk_together = tk.Label(
+            hint_box, text="Instalar Together",
+            font=(F_UI, 9, "underline"), fg=PAL["primary"],
+            bg=PAL["panel"], cursor="hand2",
+        )
+        lnk_together.pack(side="left", padx=(4, 12))
+        lnk_together.bind("<Button-1>", lambda _: self._show_page("together"))
+
+        tk.Label(
+            hint_box, text="Paso 2:",
+            font=(F_UI, 9, "bold"), fg=PAL["text"], bg=PAL["panel"],
+        ).pack(side="left")
+        lnk_mods = tk.Label(
+            hint_box, text="Mods graficos (opcional)",
+            font=(F_UI, 9, "underline"), fg=PAL["primary"],
+            bg=PAL["panel"], cursor="hand2",
+        )
+        lnk_mods.pack(side="left", padx=(4, 0))
+        lnk_mods.bind("<Button-1>", lambda _: self._show_page("pack"))
 
     def _build_status_display(self) -> None:
         for w in self.status_frame.winfo_children():
