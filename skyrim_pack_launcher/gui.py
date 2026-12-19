@@ -2695,26 +2695,55 @@ class LauncherApp:
                     content_type = resp.headers.get("Content-Type", "")
                     data = resp.read()
 
-                if content_type.startswith("text/html") or b"confirm=" in data.lower():
+                if content_type.startswith("text/html") or b"confirm=" in data:
                     confirm_match = re.search(rb'confirm=([0-9A-Za-z_-]+)', data)
+                    confirm_url = None
                     if confirm_match:
                         token = confirm_match.group(1).decode()
                         confirm_url = f"https://drive.google.com/uc?export=download&confirm={token}&id={self.TBB_DRIVE_ID}"
                         uuid_match = re.search(rb'name="uuid"\s+value="([^"]+)"', data)
                         if uuid_match:
                             confirm_url += f"&uuid={uuid_match.group(1).decode()}"
-                        self._set_progress(10, 100, "Descargando paquete completo...")
-                        req2 = urllib.request.Request(confirm_url, headers={"User-Agent": "SkyrimTogetherLauncher"})
-                        with urllib.request.urlopen(req2, timeout=300) as resp2:
-                            data = resp2.read()
+                    else:
+                        confirm_url = f"https://drive.google.com/uc?export=download&confirm=t&id={self.TBB_DRIVE_ID}"
+                    self._set_progress(2, 100, "Descargando paquete completo...")
+                    req2 = urllib.request.Request(confirm_url, headers={"User-Agent": "SkyrimTogetherLauncher"})
+                    with urllib.request.urlopen(req2, timeout=600) as resp2:
+                        total = int(resp2.headers.get("Content-Length", 0))
+                        downloaded = 0
+                        chunks = []
+                        while True:
+                            chunk = resp2.read(256 * 1024)
+                            if not chunk:
+                                break
+                            chunks.append(chunk)
+                            downloaded += len(chunk)
+                            if total > 0:
+                                pct = int(3 + downloaded * 47 / total)
+                                mb = downloaded // (1024 * 1024)
+                                total_mb = total // (1024 * 1024)
+                                self._set_progress(pct, 100, f"Descargando: {mb}/{total_mb} MB")
+                        data = b"".join(chunks)
 
                 self._set_progress(50, 100, f"Guardando ({len(data) // 1024 // 1024} MB)...")
                 zip_path.write_bytes(data)
                 log.info(f"TBB: descargado {len(data)} bytes")
 
-                self._set_progress(60, 100, "Extrayendo paquete...")
+                if len(data) < 10000 or data[:4] not in (b'PK\x03\x04', b'PK\x05\x06'):
+                    zip_path.unlink(missing_ok=True)
+                    raise RuntimeError(
+                        "Google Drive no devolvio un ZIP valido.\n"
+                        "Descarga el paquete manualmente desde el enlace de abajo."
+                    )
+
+                self._set_progress(55, 100, "Extrayendo paquete...")
                 with zipfile.ZipFile(zip_path, 'r') as zf:
-                    zf.extractall(tbb_dir)
+                    members = zf.namelist()
+                    for idx, member in enumerate(members):
+                        zf.extract(member, tbb_dir)
+                        if idx % 20 == 0:
+                            pct = int(55 + idx * 10 / max(len(members), 1))
+                            self._set_progress(pct, 100, f"Extrayendo: {idx}/{len(members)} archivos")
                 zip_path.unlink(missing_ok=True)
                 log.info(f"TBB: extraido en {tbb_dir}")
 
