@@ -2629,13 +2629,6 @@ class LauncherApp:
             except Exception as e:
                 log.warning(f"TBB check: {e}")
         threading.Thread(target=_do_check, daemon=True).start()
-        ok = messagebox.askyesno(
-            "Together But Better",
-            f"{count} scripts actualizados.\n\n"
-            "¿Instalar/actualizar Together But Better ahora?",
-        )
-        if ok:
-            self._run_tbb_install()
 
     def _show_tbb_status(self, installed: bool) -> None:
         if installed:
