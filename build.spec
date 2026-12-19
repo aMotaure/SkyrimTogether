@@ -11,6 +11,8 @@ a = Analysis(
         ('tools/UnRAR.exe', '.'),
         (os.path.join(_python_dir, 'vcruntime140.dll'), '.'),
         (os.path.join(_python_dir, 'vcruntime140_1.dll'), '.'),
+        (os.path.join(_python_dir, 'python3.dll'), '.'),
+        (os.path.join(_python_dir, 'python313.dll'), '.'),
     ],
     datas=[
         ('data/SkyrimT-Pack-v23.lock.json', 'data'),
