@@ -141,6 +141,7 @@ class NexusDownloadQueue:
         on_login_needed: Callable[[], bool] | None = None,
         poll_interval: float = 2.0,
         auto_click: bool = True,
+        extra_watch_folders: list[Path] | None = None,
     ):
         self._sources = sources
         self._folder = download_folder
@@ -151,6 +152,11 @@ class NexusDownloadQueue:
         self._on_login_needed = on_login_needed
         self._poll = poll_interval
         self._auto_click = auto_click
+        self._watch_folders = [download_folder]
+        if extra_watch_folders:
+            for f in extra_watch_folders:
+                if f.is_dir() and str(f).lower() not in {str(download_folder).lower()}:
+                    self._watch_folders.append(f)
         self._state = QueueState.IDLE
         self._cancelled = False
         self._paused = False
@@ -222,7 +228,11 @@ class NexusDownloadQueue:
                     self._completed.append(source)
                     continue
 
-                existing = watch_download_folder(self._folder, source)
+                existing = None
+                for wf in self._watch_folders:
+                    existing = watch_download_folder(wf, source)
+                    if existing:
+                        break
                 if existing:
                     self._tracker.mark_verified(source, existing)
                     self._completed.append(source)
@@ -276,7 +286,7 @@ class NexusDownloadQueue:
                 self._browser = None
 
     def _wait_for_file(self, source: SourceArchive, idx: int) -> Path | None:
-        max_wait = 1800  # 30 minutos max por archivo
+        max_wait = 1800
         elapsed = 0.0
         while elapsed < max_wait:
             if self._cancelled:
@@ -290,12 +300,13 @@ class NexusDownloadQueue:
                 return None
             self._state = QueueState.DOWNLOADING
 
-            lenient = elapsed > 30
-            result = watch_download_folder(
-                self._folder, source, accept_by_name=lenient,
-            )
-            if result:
-                return result
+            lenient = elapsed > 10
+            for folder in self._watch_folders:
+                result = watch_download_folder(
+                    folder, source, accept_by_name=lenient,
+                )
+                if result:
+                    return result
 
             partial = self._check_partial(source)
             if partial:
@@ -313,15 +324,20 @@ class NexusDownloadQueue:
     def _check_partial(self, source: SourceArchive) -> int | None:
         """Detecta descarga parcial por nombre similar y tamaño creciente."""
         stem = Path(source.archive).stem.lower()
-        for f in self._folder.iterdir():
-            if not f.is_file():
+        for folder in self._watch_folders:
+            try:
+                entries = list(folder.iterdir())
+            except OSError:
                 continue
-            fname = f.name.lower()
-            if stem[:20] in fname or fname.endswith(".part") or fname.endswith(".crdownload"):
-                try:
-                    size = f.stat().st_size
-                    if 0 < size < source.archive_size:
-                        return size
-                except OSError:
-                    pass
+            for f in entries:
+                if not f.is_file():
+                    continue
+                fname = f.name.lower()
+                if stem[:20] in fname or fname.endswith(".part") or fname.endswith(".crdownload"):
+                    try:
+                        size = f.stat().st_size
+                        if 0 < size < source.archive_size:
+                            return size
+                    except OSError:
+                        pass
         return None

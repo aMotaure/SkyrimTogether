@@ -1547,6 +1547,11 @@ class LauncherApp:
                     tracker.mark_verified(s, path)
                     break
 
+        extra_folders = []
+        for f in [Path.home() / "Downloads", self._pack_dir]:
+            if f.is_dir() and str(f).lower() != str(self.downloads_path).lower():
+                extra_folders.append(f)
+
         self._download_queue = NexusDownloadQueue(
             sources=missing,
             download_folder=self.downloads_path,
@@ -1559,6 +1564,7 @@ class LauncherApp:
                 0, self._on_downloads_done, selection, found, ok_list, fail_list
             ),
             on_login_needed=self._ask_nexus_login,
+            extra_watch_folders=extra_folders,
         )
 
         self.btn_download_install.configure(text="  CANCELAR DESCARGA  ")
@@ -1602,25 +1608,31 @@ class LauncherApp:
         self.btn_download_install.configure(text="  DESCARGAR E INSTALAR  ")
         self._reset_progress()
 
+        search_dirs = [self.downloads_path, self._pack_dir, Path.home() / "Downloads"]
+
         for src in completed:
             key = (src.nexus_mod_id, src.nexus_file_id)
             if key not in found:
-                vpath = watch_download_folder(
-                    self.downloads_path, src, accept_by_name=True,
-                )
-                if vpath:
-                    found[key] = vpath
-
-        if failed:
-            for src in failed:
-                key = (src.nexus_mod_id, src.nexus_file_id)
-                if key not in found:
-                    vpath = watch_download_folder(
-                        self.downloads_path, src, accept_by_name=True,
-                    )
+                for d in search_dirs:
+                    if not d.is_dir():
+                        continue
+                    vpath = watch_download_folder(d, src, accept_by_name=True)
                     if vpath:
                         found[key] = vpath
-                        failed = [s for s in failed if (s.nexus_mod_id, s.nexus_file_id) != key]
+                        break
+
+        if failed:
+            for src in list(failed):
+                key = (src.nexus_mod_id, src.nexus_file_id)
+                if key not in found:
+                    for d in search_dirs:
+                        if not d.is_dir():
+                            continue
+                        vpath = watch_download_folder(d, src, accept_by_name=True)
+                        if vpath:
+                            found[key] = vpath
+                            failed = [s for s in failed if (s.nexus_mod_id, s.nexus_file_id) != key]
+                            break
 
         if failed:
             names = "\n".join(f"  - {s.label}" for s in failed)
