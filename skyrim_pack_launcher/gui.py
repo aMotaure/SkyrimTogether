@@ -2729,21 +2729,28 @@ class LauncherApp:
                 zip_path.write_bytes(data)
                 log.info(f"TBB: descargado {len(data)} bytes")
 
-                if len(data) < 10000 or data[:4] not in (b'PK\x03\x04', b'PK\x05\x06'):
+                is_zip = data[:4] in (b'PK\x03\x04', b'PK\x05\x06')
+                is_7z = data[:6] == b'7z\xbc\xaf\x27\x1c'
+                if len(data) < 10000 or not (is_zip or is_7z):
                     zip_path.unlink(missing_ok=True)
                     raise RuntimeError(
-                        "Google Drive no devolvio un ZIP valido.\n"
+                        "Google Drive no devolvio un archivo valido.\n"
                         "Descarga el paquete manualmente desde el enlace de abajo."
                     )
 
                 self._set_progress(55, 100, "Extrayendo paquete...")
-                with zipfile.ZipFile(zip_path, 'r') as zf:
-                    members = zf.namelist()
-                    for idx, member in enumerate(members):
-                        zf.extract(member, tbb_dir)
-                        if idx % 20 == 0:
-                            pct = int(55 + idx * 10 / max(len(members), 1))
-                            self._set_progress(pct, 100, f"Extrayendo: {idx}/{len(members)} archivos")
+                if is_7z:
+                    import py7zr
+                    with py7zr.SevenZipFile(zip_path, 'r') as sz:
+                        sz.extractall(tbb_dir)
+                else:
+                    with zipfile.ZipFile(zip_path, 'r') as zf:
+                        members = zf.namelist()
+                        for idx, member in enumerate(members):
+                            zf.extract(member, tbb_dir)
+                            if idx % 20 == 0:
+                                pct = int(55 + idx * 10 / max(len(members), 1))
+                                self._set_progress(pct, 100, f"Extrayendo: {idx}/{len(members)} archivos")
                 zip_path.unlink(missing_ok=True)
                 log.info(f"TBB: extraido en {tbb_dir}")
 
@@ -2752,7 +2759,16 @@ class LauncherApp:
             installed = []
             errors = []
 
-            # Buscar todos los zips y archivos sueltos recursivamente
+            def _extract_archive(archive_path: Path, dest: Path) -> None:
+                ext = archive_path.suffix.lower()
+                if ext == ".7z":
+                    import py7zr
+                    with py7zr.SevenZipFile(archive_path, 'r') as sz:
+                        sz.extractall(dest)
+                else:
+                    with zipfile.ZipFile(archive_path, 'r') as zf:
+                        zf.extractall(dest)
+
             all_zips = list(tbb_dir.rglob("*.zip")) + list(tbb_dir.rglob("*.7z"))
             all_files = list(tbb_dir.rglob("*"))
 
@@ -2769,15 +2785,16 @@ class LauncherApp:
                     if "skse" in z.name.lower():
                         try:
                             self._set_progress(72, 100, f"Extrayendo {z.name}...")
-                            with zipfile.ZipFile(z, 'r') as zf:
-                                for member in zf.namelist():
-                                    fname = Path(member).name.lower()
-                                    if fname.endswith((".dll", ".exe")) and "skse" in fname:
-                                        dest = game_dir / Path(member).name
-                                        with zf.open(member) as src, open(dest, "wb") as dst:
-                                            dst.write(src.read())
-                                        skse_files.append(dest)
-                                        log.info(f"TBB: SKSE extraido: {dest.name}")
+                            tmp_skse = tbb_dir / "_skse_tmp"
+                            tmp_skse.mkdir(exist_ok=True)
+                            _extract_archive(z, tmp_skse)
+                            for f in tmp_skse.rglob("*"):
+                                if f.is_file() and f.suffix.lower() in (".dll", ".exe") and "skse" in f.name.lower():
+                                    dest = game_dir / f.name
+                                    shutil.copy2(f, dest)
+                                    skse_files.append(dest)
+                                    log.info(f"TBB: SKSE extraido: {f.name}")
+                            shutil.rmtree(tmp_skse, ignore_errors=True)
                             installed.append("SKSE64")
                         except Exception as e:
                             errors.append(f"SKSE: {e}")
@@ -2795,8 +2812,7 @@ class LauncherApp:
             if addr_zip:
                 try:
                     self._set_progress(78, 100, "Instalando Address Library...")
-                    with zipfile.ZipFile(addr_zip, 'r') as zf:
-                        zf.extractall(data_dir)
+                    _extract_archive(addr_zip, data_dir)
                     installed.append("Address Library")
                     log.info("TBB: Address Library instalado")
                 except Exception as e:
@@ -2807,8 +2823,7 @@ class LauncherApp:
             if reborn_zip:
                 try:
                     self._set_progress(85, 100, "Instalando Together Reborn...")
-                    with zipfile.ZipFile(reborn_zip, 'r') as zf:
-                        zf.extractall(game_dir)
+                    _extract_archive(reborn_zip, game_dir)
                     installed.append("Together Reborn")
                     log.info("TBB: Together Reborn instalado")
                 except Exception as e:
@@ -2819,8 +2834,7 @@ class LauncherApp:
             if tbb_zip:
                 try:
                     self._set_progress(92, 100, "Instalando Together But Better...")
-                    with zipfile.ZipFile(tbb_zip, 'r') as zf:
-                        zf.extractall(game_dir)
+                    _extract_archive(tbb_zip, game_dir)
                     installed.append("Together But Better")
                     log.info("TBB: Together But Better instalado")
                 except Exception as e:
