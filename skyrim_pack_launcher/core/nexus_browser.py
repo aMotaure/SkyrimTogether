@@ -177,9 +177,17 @@ class NexusBrowser:
                 self._status(f"Sin login — descarga manual: {label}")
                 return False
 
-            if not self._click_shadow_button("slow download"):
-                self._status(f"No se encontro Slow Download: {label}")
-                return False
+            if not self._click_shadow_button("slow download", max_attempts=8):
+                self._status(f"Buscando Manual Download...")
+                if self._click_shadow_button("manual download", max_attempts=5) or \
+                   self._click_shadow_button("manual", max_attempts=3):
+                    time.sleep(3)
+                    if not self._click_shadow_button("slow download"):
+                        self._status(f"No se encontro Slow Download: {label}")
+                        return False
+                else:
+                    self._status(f"No se encontro boton de descarga: {label}")
+                    return False
 
             time.sleep(3)
             if self._needs_redirect_login():
@@ -189,6 +197,9 @@ class NexusBrowser:
                     return False
                 self._driver.get(nexus_url)
                 time.sleep(4)
+                if not self._click_shadow_button("manual download", max_attempts=5):
+                    self._click_shadow_button("manual", max_attempts=3)
+                time.sleep(2)
                 if not self._click_shadow_button("slow download"):
                     return False
                 time.sleep(3)
@@ -226,10 +237,11 @@ class NexusBrowser:
             var target = arguments[0].toLowerCase();
             var found = [];
             function collect(root) {
-                var els = root.querySelectorAll('a, button, div, span');
+                var els = root.querySelectorAll('a, button, div, span, input[type="button"], input[type="submit"]');
                 for (var i = 0; i < els.length; i++) {
-                    var t = (els[i].innerText || els[i].textContent || '').trim().toLowerCase();
-                    if (t === target) found.push(els[i]);
+                    var el = els[i];
+                    var t = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
+                    if (t === target || t.indexOf(target) >= 0) found.push(el);
                 }
                 var ch = root.querySelectorAll('*');
                 for (var i = 0; i < ch.length; i++) {
