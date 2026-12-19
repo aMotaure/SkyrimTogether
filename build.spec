@@ -13,6 +13,7 @@ a = Analysis(
         (os.path.join(_python_dir, 'vcruntime140_1.dll'), '.'),
         (os.path.join(_python_dir, 'python3.dll'), '.'),
         (os.path.join(_python_dir, 'python313.dll'), '.'),
+        (os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'ucrtbase.dll'), '.'),
     ],
     datas=[
         ('data/SkyrimT-Pack-v23.lock.json', 'data'),
@@ -51,8 +52,8 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    upx_exclude=['vcruntime140.dll', 'vcruntime140_1.dll', 'python3.dll', 'python313.dll', 'UnRAR.exe'],
-    runtime_tmpdir=None,
+    upx_exclude=['vcruntime140.dll', 'vcruntime140_1.dll', 'python3.dll', 'python313.dll', 'ucrtbase.dll', 'UnRAR.exe'],
+    runtime_tmpdir='.',
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
