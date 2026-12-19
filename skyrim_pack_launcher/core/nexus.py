@@ -71,28 +71,34 @@ def watch_download_folder(
     source: SourceArchive,
     *,
     accept_by_name: bool = False,
+    deep_scan: bool = False,
 ) -> Path | None:
     """Busca el archivo esperado en la carpeta de descargas.
 
-    Con accept_by_name=False (default), solo acepta archivos cuyo hash
-    coincide exactamente. Con accept_by_name=True, tambien acepta un
-    archivo cuyo nombre coincide aunque el hash sea diferente (version
-    mas nueva del mod en Nexus).
+    Comprueba primero por nombre exacto (rapido). Solo recorre toda la
+    carpeta calculando hashes si deep_scan=True.
     """
     candidate = folder / source.archive
     if candidate.is_file():
         try:
-            h = sha256_file(candidate)
-            if h.upper() == source.archive_sha256.upper():
-                return candidate
+            size = candidate.stat().st_size
         except OSError:
-            pass
-        if accept_by_name and candidate.is_file():
-            min_size = max(source.archive_size * 0.5, 1024)
-            if candidate.stat().st_size >= min_size:
-                return candidate
+            size = 0
+        if size > 0 and abs(size - source.archive_size) < source.archive_size * 0.1:
+            try:
+                h = sha256_file(candidate)
+                if h.upper() == source.archive_sha256.upper():
+                    return candidate
+            except OSError:
+                pass
+        if accept_by_name and size >= max(source.archive_size * 0.5, 1024):
+            return candidate
+    if not deep_scan:
+        return None
     for f in folder.iterdir():
         if not f.is_file() or f.suffix.lower() not in (".7z", ".zip", ".rar"):
+            continue
+        if f.name == source.archive:
             continue
         try:
             h = sha256_file(f)
@@ -288,6 +294,8 @@ class NexusDownloadQueue:
     def _wait_for_file(self, source: SourceArchive, idx: int) -> Path | None:
         max_wait = 1800
         elapsed = 0.0
+        fast_poll = 0.5
+        checks = 0
         while elapsed < max_wait:
             if self._cancelled:
                 return None
@@ -300,24 +308,28 @@ class NexusDownloadQueue:
                 return None
             self._state = QueueState.DOWNLOADING
 
-            lenient = elapsed > 10
+            checks += 1
+            lenient = elapsed > 8
+            deep = checks % 15 == 0
             for folder in self._watch_folders:
                 result = watch_download_folder(
-                    folder, source, accept_by_name=lenient,
+                    folder, source,
+                    accept_by_name=lenient, deep_scan=deep,
                 )
                 if result:
                     return result
 
-            partial = self._check_partial(source)
-            if partial:
-                pct = partial * 100 / source.archive_size
-                self._emit(
-                    idx, source,
-                    f"[{idx+1}/{len(self._sources)}] Descargando {source.label}: {pct:.0f}%",
-                )
+            if checks % 4 == 0:
+                partial = self._check_partial(source)
+                if partial:
+                    pct = partial * 100 / source.archive_size
+                    self._emit(
+                        idx, source,
+                        f"[{idx+1}/{len(self._sources)}] Descargando {source.label}: {pct:.0f}%",
+                    )
 
-            time.sleep(self._poll)
-            elapsed += self._poll
+            time.sleep(fast_poll)
+            elapsed += fast_poll
 
         return None
 

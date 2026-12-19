@@ -1616,7 +1616,7 @@ class LauncherApp:
                 for d in search_dirs:
                     if not d.is_dir():
                         continue
-                    vpath = watch_download_folder(d, src, accept_by_name=True)
+                    vpath = watch_download_folder(d, src, accept_by_name=True, deep_scan=True)
                     if vpath:
                         found[key] = vpath
                         break
@@ -1628,7 +1628,7 @@ class LauncherApp:
                     for d in search_dirs:
                         if not d.is_dir():
                             continue
-                        vpath = watch_download_folder(d, src, accept_by_name=True)
+                        vpath = watch_download_folder(d, src, accept_by_name=True, deep_scan=True)
                         if vpath:
                             found[key] = vpath
                             failed = [s for s in failed if (s.nexus_mod_id, s.nexus_file_id) != key]
