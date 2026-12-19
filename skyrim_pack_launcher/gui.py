@@ -15,7 +15,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.4.4"
+LAUNCHER_VERSION = "1.4.5"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -192,6 +192,9 @@ class LauncherApp:
             self.root.after(500, self._animate_bg)
         self.root.after(50, self._remove_titlebar)
 
+        if self._is_first_run():
+            self.root.after(300, self._show_welcome)
+
     def _cleanup_update_files(self) -> None:
         if not getattr(sys, "frozen", False):
             return
@@ -240,6 +243,103 @@ class LauncherApp:
                     shutil.rmtree(d, ignore_errors=True)
                 except Exception:
                     pass
+
+    # ---------------------------------------------------------
+    # Bienvenida para nuevos usuarios
+    # ---------------------------------------------------------
+
+    _WELCOME_FLAG = _LOG_DIR / "welcome_done"
+
+    def _is_first_run(self) -> bool:
+        return not self._WELCOME_FLAG.is_file()
+
+    def _mark_welcome_done(self) -> None:
+        try:
+            self._WELCOME_FLAG.write_text("1")
+        except Exception:
+            pass
+
+    def _show_welcome(self) -> None:
+        win = tk.Toplevel(self.root)
+        win.title("Bienvenido a Spanish World")
+        win.configure(bg=PAL["panel"])
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.grab_set()
+
+        ww, wh = 520, 480
+        sx = self.root.winfo_x() + (self.root.winfo_width() - ww) // 2
+        sy = self.root.winfo_y() + (self.root.winfo_height() - wh) // 2
+        win.geometry(f"{ww}x{wh}+{sx}+{sy}")
+
+        tk.Label(
+            win, text="Bienvenido a Spanish World",
+            font=(F_TITLE, 20, "bold"), fg=PAL["accent"],
+            bg=PAL["panel"],
+        ).pack(pady=(24, 4))
+
+        tk.Label(
+            win, text="Skyrim Together · Launcher automatico",
+            font=(F_UI, 11), fg=PAL["muted"], bg=PAL["panel"],
+        ).pack(pady=(0, 16))
+
+        steps = [
+            ("1", "Instalar Together",
+             "Ve a la pestana TOGETHER y pulsa un boton.\n"
+             "El launcher descarga e instala SKSE, Address\n"
+             "Library y Together But Better automaticamente."),
+            ("2", "Descargar mods graficos",
+             "Ve a MODS GRAFICOS, selecciona los que quieras\n"
+             "y pulsa DESCARGAR E INSTALAR. El launcher\n"
+             "abre Nexus y descarga cada mod por ti."),
+            ("3", "Jugar",
+             "Cuando todo este instalado, pulsa JUGAR\n"
+             "en la pantalla de inicio. El launcher abre\n"
+             "Together y te conecta al servidor."),
+        ]
+
+        for num, title, desc in steps:
+            row = tk.Frame(win, bg=PAL["bg"], padx=12, pady=8)
+            row.pack(fill="x", padx=20, pady=4)
+
+            tk.Label(
+                row, text=num, font=(F_TITLE, 18, "bold"),
+                fg=PAL["accent"], bg=PAL["bg"], width=2,
+            ).pack(side="left", padx=(0, 8))
+
+            text_box = tk.Frame(row, bg=PAL["bg"])
+            text_box.pack(side="left", fill="x", expand=True)
+
+            tk.Label(
+                text_box, text=title,
+                font=(F_UI, 11, "bold"), fg=PAL["text"],
+                bg=PAL["bg"], anchor="w",
+            ).pack(anchor="w")
+
+            tk.Label(
+                text_box, text=desc,
+                font=(F_UI, 9), fg=PAL["muted"],
+                bg=PAL["bg"], anchor="w", justify="left",
+            ).pack(anchor="w")
+
+        tk.Label(
+            win, text="Puedes jugar sin los mods graficos · son opcionales",
+            font=(F_UI, 9), fg=PAL["muted"], bg=PAL["panel"],
+        ).pack(pady=(12, 4))
+
+        def _close():
+            self._mark_welcome_done()
+            win.destroy()
+
+        tk.Button(
+            win, text="  ENTENDIDO · EMPEZAR  ",
+            font=(F_UI, 12, "bold"), fg=PAL["bg"], bg=PAL["accent"],
+            activeforeground=PAL["bg"], activebackground=PAL["warning"],
+            bd=0, cursor="hand2", padx=20, pady=8,
+            command=_close,
+        ).pack(pady=(8, 20))
+
+        win.protocol("WM_DELETE_WINDOW", _close)
 
     # ---------------------------------------------------------
     # Auto-deteccion: escanea registro + discos comunes
@@ -616,7 +716,7 @@ class LauncherApp:
             self.canvas.itemconfig(self._marco_id, image=self._marco_photo)
 
         self.canvas.coords(self._progress_win, 0, h)
-        self.canvas.itemconfig(self._progress_win, width=max(100, w - 180))
+        self.canvas.itemconfig(self._progress_win, width=max(100, w - 180), height=48)
 
         if hasattr(self, "_music_win"):
             self.canvas.coords(self._music_win, w, h)
@@ -1463,7 +1563,8 @@ class LauncherApp:
         self.btn_download_install.configure(
             state="disabled", disabledforeground=PAL["bg"], text="  VERIFICANDO…  "
         )
-        self._set_progress(0, 1, "Escaneando archivos existentes…")
+        self._set_progress(0, 1, "Buscando archivos ya descargados…",
+                           phase="Preparando descarga", count=f"0/{len(selected)} mods")
 
         search_folders = []
         seen = set()
@@ -1473,6 +1574,8 @@ class LauncherApp:
                 seen.add(key)
                 search_folders.append(f)
 
+        total_sources = len(selected)
+
         def scan_and_queue():
             try:
                 checked = 0
@@ -1480,7 +1583,9 @@ class LauncherApp:
                     nonlocal checked
                     checked += 1
                     self.root.after(0, lambda c=checked, t=count * len(search_folders):
-                        self._set_progress(c, t, f"Verificando archivos {c}/{t}"))
+                        self._set_progress(c, t, f"Verificando archivo {c} de {t}…",
+                                           phase="Escaneando descargas previas",
+                                           count=f"0/{total_sources} mods"))
                 unverified: set[tuple[int, int]] = set()
                 found = scan_multiple_folders(search_folders, selection, progress_cb=progress, unverified=unverified)
                 self._unverified_archives = unverified
@@ -1526,13 +1631,13 @@ class LauncherApp:
 
         ok = messagebox.askyesno(
             "Descargar desde Nexus",
-            f"Ya tienes {len(found)}/{len(selected)} archivos.\n"
+            f"Tienes {len(found)} de {len(selected)} mods.\n"
             f"Faltan {len(missing)} ({total_mb:.0f} MB):\n{names}{extra}\n\n"
-            "Se abrira un navegador para descargar automaticamente.\n"
-            "Si no tienes sesion, te pedira iniciar sesion en Nexus una vez.\n"
-            "Despues, pulsara «Slow Download» por ti en cada mod.\n\n"
-            f"Descargas van a: {self.downloads_path}\n\n"
-            "¿Comenzar?",
+            "El launcher abrira un navegador y descargara cada mod\n"
+            "automaticamente (pulsa «Slow Download» por ti).\n\n"
+            "Si es tu primera vez, te pedira iniciar sesion en Nexus.\n\n"
+            f"Carpeta de descargas: {self.downloads_path}\n\n"
+            "¿Comenzar descarga?",
             parent=self.root,
         )
         if not ok:
@@ -1595,9 +1700,18 @@ class LauncherApp:
         return result[0]
 
     def _on_download_progress(self, progress) -> None:
+        idx = progress.current_index
+        total = progress.total
+        phase = "Descargando mods desde Nexus"
+        count = f"Mod {min(idx + 1, total)} de {total}"
+        if progress.state.name == "DONE":
+            phase = "Descargas completadas"
+            count = f"{total}/{total} mods"
+        elif progress.state.name == "CANCELLED":
+            phase = "Descarga cancelada"
         self._set_progress(
-            progress.current_index, progress.total,
-            progress.message,
+            idx, total, progress.message,
+            phase=phase, count=count,
         )
 
     def _on_file_downloaded(self, source, path: Path) -> None:
@@ -1787,13 +1901,28 @@ class LauncherApp:
     # ---------------------------------------------------------
 
     def _build_progress_bar(self) -> None:
-        pf = tk.Frame(self.canvas, bg=PAL["bg"], height=28)
+        pf = tk.Frame(self.canvas, bg=PAL["bg"], height=48)
         self._progress_win = self.canvas.create_window(
-            0, 720, anchor="sw", window=pf, width=1280, height=28
+            0, 720, anchor="sw", window=pf, width=1280, height=48
         )
 
         inner = tk.Frame(pf, bg=PAL["bg"])
         inner.pack(fill="x", padx=8, pady=2)
+
+        top_row = tk.Frame(inner, bg=PAL["bg"])
+        top_row.pack(fill="x")
+
+        self.lbl_progress_phase = tk.Label(
+            top_row, text="", font=(F_UI, 9, "bold"),
+            fg=PAL["primary"], bg=PAL["bg"], anchor="w",
+        )
+        self.lbl_progress_phase.pack(side="left")
+
+        self.lbl_progress_count = tk.Label(
+            top_row, text="", font=(F_UI, 9),
+            fg=PAL["accent"], bg=PAL["bg"], anchor="e",
+        )
+        self.lbl_progress_count.pack(side="right")
 
         style = ttk.Style()
         style.theme_use("default")
@@ -1806,9 +1935,9 @@ class LauncherApp:
             darkcolor=PAL["primary"],
         )
         self.progress = ttk.Progressbar(
-            inner, mode="determinate", style="SW.Horizontal.TProgressbar"
+            inner, mode="determinate", style="SW.Horizontal.TProgressbar",
         )
-        self.progress.pack(fill="x")
+        self.progress.pack(fill="x", pady=(2, 0))
 
         self.lbl_progress = tk.Label(
             inner, text="", font=(F_UI, 8),
@@ -1825,7 +1954,8 @@ class LauncherApp:
             self.lbl_progress.configure(text=msg)
         self.root.after(0, _do)
 
-    def _set_progress(self, value: int, maximum: int, text: str = "") -> None:
+    def _set_progress(self, value: int, maximum: int, text: str = "",
+                      *, phase: str = "", count: str = "") -> None:
         def _do() -> None:
             self.progress["maximum"] = maximum
             self.progress["value"] = value
@@ -1834,12 +1964,18 @@ class LauncherApp:
             elif maximum > 0:
                 pct = value * 100 // maximum
                 self.lbl_progress.configure(text=f"{value}/{maximum} ({pct}%)")
+            if phase:
+                self.lbl_progress_phase.configure(text=phase)
+            if count:
+                self.lbl_progress_count.configure(text=count)
         self.root.after(0, _do)
 
     def _reset_progress(self) -> None:
         def _do() -> None:
             self.progress["value"] = 0
             self.lbl_progress.configure(text="")
+            self.lbl_progress_phase.configure(text="")
+            self.lbl_progress_count.configure(text="")
         self.root.after(0, _do)
 
     def _toast(self, msg: str, duration: int = 4000) -> None:
@@ -2288,14 +2424,22 @@ class LauncherApp:
         n = manifest.asset_count
         n_src = len(arc) if isinstance(arc, dict) else 0
         log.info(f"INSTALL: iniciando — {n_src} archivos, {n} assets")
-        self.root.after(0, lambda: self._set_progress(0, n, f"Preparando instalacion ({n_src} archivos, {n} assets)..."))
+        self.root.after(0, lambda: self._set_progress(
+            0, n, f"Preparando instalacion…",
+            phase="Instalando mods graficos",
+            count=f"0/{n} archivos",
+        ))
         staging = self.game_info.game_dir / LAUNCHER_DIR / "staging"
         staging.mkdir(parents=True, exist_ok=True)
         try:
             journal, errors = install_pack(
                 manifest, self.game_info.data_dir,
                 arc, staging,
-                progress_cb=lambda f, c, t: self._set_progress(c, t, f"{f}: {c}/{t}"),
+                progress_cb=lambda f, c, t: self._set_progress(
+                    c, t, f"Instalando: {f}",
+                    phase="Instalando mods graficos",
+                    count=f"{c}/{t} archivos",
+                ),
                 cancel_check=lambda: self._cancelled,
                 unverified=getattr(self, '_unverified_archives', None),
             )
@@ -2686,8 +2830,9 @@ class LauncherApp:
             # -- Fase 1: Descargar paquete --
             zip_path = tbb_dir / self.TBB_DRIVE_ZIP
             if not self._tbb_has_content(tbb_dir):
-                self._set_progress(0, 100, "Conectando con Google Drive...")
-                self._toast("Descargando paquete Together...", 60000)
+                self._set_progress(0, 100, "Conectando con Google Drive…",
+                                   phase="Instalando Together But Better",
+                                   count="Paso 1 de 2: Descarga")
 
                 url = f"https://drive.google.com/uc?export=download&id={self.TBB_DRIVE_ID}"
                 req = urllib.request.Request(url, headers={"User-Agent": "SkyrimTogetherLauncher"})
@@ -2755,7 +2900,9 @@ class LauncherApp:
                 log.info(f"TBB: extraido en {tbb_dir}")
 
             # -- Fase 2: Instalar componentes --
-            self._set_progress(70, 100, "Instalando componentes...")
+            self._set_progress(70, 100, "Instalando componentes…",
+                               phase="Instalando Together But Better",
+                               count="Paso 2 de 2: Instalacion")
             installed = []
             errors = []
 
