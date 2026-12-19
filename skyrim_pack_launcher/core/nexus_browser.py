@@ -56,11 +56,11 @@ class NexusBrowser:
             return False
         try:
             import concurrent.futures
-            self._status("Preparando navegador...")
+            self._status("Preparando auto-descarga (primera vez tarda un poco)...")
             with concurrent.futures.ThreadPoolExecutor() as pool:
                 future = pool.submit(ChromeDriverManager().install)
                 try:
-                    driver_path = future.result(timeout=15)
+                    driver_path = future.result(timeout=60)
                 except concurrent.futures.TimeoutError:
                     self._status("Timeout preparando chromedriver — modo manual")
                     return False
@@ -83,7 +83,10 @@ class NexusBrowser:
             self._status("Navegador iniciado")
             return True
         except WebDriverException as e:
-            self._status(f"No se pudo iniciar Chrome: {e}")
+            if "chrome" in str(e).lower() and ("not found" in str(e).lower() or "no such" in str(e).lower()):
+                self._status("Chrome no encontrado — instala Google Chrome para auto-descarga")
+            else:
+                self._status(f"No se pudo iniciar Chrome: {e}")
             return False
         except Exception as e:
             self._status(f"Error al iniciar navegador: {e}")
