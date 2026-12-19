@@ -10,14 +10,14 @@
 </p>
 
 <h2 align="center">
-  <a href="https://github.com/aMotaure/SkyrimTogether/releases/latest/download/SkyrimTogetherLauncher.exe">
+  <a href="https://github.com/aMotaure/SkyrimTogether/releases/latest/download/SkyrimSW.exe">
     ⬇️  DESCARGA AQUI  ⬇️
   </a>
 </h2>
 
 <p align="center">
   <a href="https://github.com/aMotaure/SkyrimTogether/releases/latest">
-    <img src="https://img.shields.io/badge/DESCARGAR-SkyrimTogetherLauncher.exe-2ea043?style=for-the-badge&logoColor=white" alt="Descargar">
+    <img src="https://img.shields.io/badge/DESCARGAR-SkyrimSW.exe-2ea043?style=for-the-badge&logoColor=white" alt="Descargar">
   </a>
   <a href="https://discord.gg/spanishworld">
     <img src="https://img.shields.io/badge/DISCORD-Spanish%20World-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord">
@@ -118,6 +118,6 @@ Launcher for the Spanish World Skyrim Together server. Downloads and installs a 
 - Backup, repair and revert support
 - Auto-updates from GitHub
 
-[Download the latest version](https://github.com/aMotaure/SkyrimTogether/releases/latest/download/SkyrimTogetherLauncher.exe)
+[Download the latest version](https://github.com/aMotaure/SkyrimTogether/releases/latest/download/SkyrimSW.exe)
 
 </details>

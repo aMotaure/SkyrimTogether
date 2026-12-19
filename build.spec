@@ -18,6 +18,7 @@ a = Analysis(
         ('Recursos-Visuales/PNG', 'Recursos-Visuales/PNG'),
         ('Recursos-Visuales/fondo-skyrim.png', 'Recursos-Visuales'),
         ('Recursos-Visuales/SpanishWorld-Skyrim.ico', 'Recursos-Visuales'),
+        ('Recursos-Visuales/launcher.ico', 'Recursos-Visuales'),
         ('Recursos-Visuales/Skyrim-8bit.mp3', 'Recursos-Visuales'),
         ('Recursos-Visuales/SpanishWorld-Skyrim-Mar-de-Nubes-V12.mp4', 'Recursos-Visuales'),
     ],
@@ -43,7 +44,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='SkyrimTogetherLauncher',
+    name='SkyrimSW',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -53,5 +54,5 @@ exe = EXE(
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
-    icon='Recursos-Visuales/SpanishWorld-Skyrim.ico',
+    icon='Recursos-Visuales/launcher.ico',
 )

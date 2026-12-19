@@ -153,7 +153,9 @@ class LauncherApp:
         self._restore_geo = f"1280x720+{x}+{y}"
         self._hwnd = 0
 
-        ico = _res_dir() / "SpanishWorld-Skyrim.ico"
+        ico = _res_dir() / "launcher.ico"
+        if not ico.is_file():
+            ico = _res_dir() / "SpanishWorld-Skyrim.ico"
         if ico.is_file():
             self.root.iconbitmap(str(ico))
 
