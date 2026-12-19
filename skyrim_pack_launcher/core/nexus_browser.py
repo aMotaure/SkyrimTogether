@@ -69,6 +69,9 @@ class NexusBrowser:
             opts.add_argument("--start-maximized")
             opts.add_argument("--no-sandbox")
             opts.add_argument("--disable-dev-shm-usage")
+            profile_dir = Path.home() / ".skyrim_launcher_chrome"
+            profile_dir.mkdir(parents=True, exist_ok=True)
+            opts.add_argument(f"--user-data-dir={profile_dir}")
             opts.add_experimental_option("prefs", {
                 "download.default_directory": str(self._download_dir),
                 "download.prompt_for_download": False,
@@ -171,7 +174,7 @@ class NexusBrowser:
                 self._status(f"Sin login — descarga manual: {label}")
                 return False
 
-            if not self._click_slow_download():
+            if not self._click_shadow_button("slow download"):
                 self._status(f"No se encontro Slow Download: {label}")
                 return False
 
@@ -183,9 +186,12 @@ class NexusBrowser:
                     return False
                 self._driver.get(nexus_url)
                 time.sleep(4)
-                if not self._click_slow_download():
+                if not self._click_shadow_button("slow download"):
                     return False
                 time.sleep(3)
+
+            self._click_shadow_button("standard download", max_attempts=5)
+            time.sleep(2)
 
             self._status(f"Descarga iniciada: {label}")
             return True
@@ -212,14 +218,15 @@ class NexusBrowser:
         except Exception:
             return False
 
-    def _click_slow_download(self) -> bool:
+    def _click_shadow_button(self, text: str, max_attempts: int = 15) -> bool:
         js = """
+            var target = arguments[0].toLowerCase();
             var found = [];
             function collect(root) {
-                var els = root.querySelectorAll('a, button');
+                var els = root.querySelectorAll('a, button, div, span');
                 for (var i = 0; i < els.length; i++) {
                     var t = (els[i].innerText || els[i].textContent || '').trim().toLowerCase();
-                    if (t === 'slow download') found.push(els[i]);
+                    if (t === target) found.push(els[i]);
                 }
                 var ch = root.querySelectorAll('*');
                 for (var i = 0; i < ch.length; i++) {
@@ -227,10 +234,6 @@ class NexusBrowser:
                 }
             }
             collect(document);
-            var hosts = document.querySelectorAll('*');
-            for (var i = 0; i < hosts.length; i++) {
-                if (hosts[i].shadowRoot) collect(hosts[i].shadowRoot);
-            }
             for (var i = 0; i < found.length; i++) {
                 var el = found[i];
                 var r = el.getBoundingClientRect();
@@ -241,16 +244,18 @@ class NexusBrowser:
                 }
             }
             if (found.length > 0) {
-                found[0].scrollIntoView({block: 'center'});
                 found[0].click();
                 return 'clicked-hidden';
             }
             return 'not-found';
         """
-        for attempt in range(15):
-            result = self._driver.execute_script(js)
-            if result and result.startswith("clicked"):
-                self._status("Click en Slow Download")
-                return True
-            time.sleep(1.5)
+        for attempt in range(max_attempts):
+            try:
+                result = self._driver.execute_script(js, text)
+                if result and result.startswith("clicked"):
+                    self._status(f"Click en {text.title()}")
+                    return True
+            except Exception:
+                pass
+            time.sleep(1)
         return False
