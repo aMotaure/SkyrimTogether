@@ -22,10 +22,24 @@ TBB_FILES = [
 ]
 
 STATE_FILE = "tbb_state.json"
+_USER_DATA = Path.home() / ".skyrim_together_launcher"
 
 
 def _state_path(base_dir: Path) -> Path:
-    return base_dir / STATE_FILE
+    _USER_DATA.mkdir(parents=True, exist_ok=True)
+    new = _USER_DATA / STATE_FILE
+    old = base_dir / STATE_FILE
+    if old.is_file() and not new.is_file():
+        try:
+            old.rename(new)
+        except Exception:
+            pass
+    if old.is_file():
+        try:
+            old.unlink()
+        except Exception:
+            pass
+    return new
 
 
 def _load_state(base_dir: Path) -> dict:
@@ -73,7 +87,7 @@ def download_tbb_scripts(base_dir: Path, commit_sha: str) -> list[str]:
 
     Returns lista de archivos descargados.
     """
-    tbb_dir = base_dir / "SkyrimTogetherButBetter"
+    tbb_dir = get_tbb_dir(base_dir)
     tbb_dir.mkdir(parents=True, exist_ok=True)
 
     downloaded: list[str] = []
@@ -98,7 +112,21 @@ def download_tbb_scripts(base_dir: Path, commit_sha: str) -> list[str]:
 
 
 def get_tbb_dir(base_dir: Path) -> Path:
-    return base_dir / "SkyrimTogetherButBetter"
+    new_dir = _USER_DATA / "SkyrimTogetherButBetter"
+    old_dir = base_dir / "SkyrimTogetherButBetter"
+    if old_dir.is_dir() and not new_dir.is_dir():
+        try:
+            import shutil
+            shutil.move(str(old_dir), str(new_dir))
+        except Exception:
+            return old_dir
+    elif old_dir.is_dir() and new_dir.is_dir():
+        try:
+            import shutil
+            shutil.rmtree(old_dir, ignore_errors=True)
+        except Exception:
+            pass
+    return new_dir
 
 
 def is_tbb_installed(base_dir: Path) -> bool:

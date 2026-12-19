@@ -15,7 +15,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.4.0"
+LAUNCHER_VERSION = "1.4.1"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -194,6 +194,7 @@ class LauncherApp:
         if not getattr(sys, "frozen", False):
             return
         exe = Path(sys.executable)
+        exe_dir = exe.parent
         for suffix in (".old.exe", ".update.exe", ".update.bat"):
             f = exe.with_suffix(suffix)
             if f.is_file():
@@ -201,6 +202,27 @@ class LauncherApp:
                     f.unlink()
                 except Exception:
                     pass
+        for f in exe_dir.glob("*.old.exe"):
+            try:
+                f.unlink()
+            except Exception:
+                pass
+        for f in exe_dir.glob("*.update.bat"):
+            try:
+                f.unlink()
+            except Exception:
+                pass
+        for f in exe_dir.glob("*.update.exe"):
+            try:
+                f.unlink()
+            except Exception:
+                pass
+        tbb_state = exe_dir / "tbb_state.json"
+        if tbb_state.is_file():
+            try:
+                tbb_state.unlink()
+            except Exception:
+                pass
 
     # ---------------------------------------------------------
     # Auto-deteccion: escanea registro + discos comunes
@@ -2520,19 +2542,36 @@ class LauncherApp:
             bat.write_text(
                 f'@echo off\r\n'
                 f'echo Actualizando launcher...\r\n'
-                f'ping 127.0.0.1 -n 4 >nul\r\n'
+                f'echo Esperando a que se cierre el launcher...\r\n'
+                f'ping 127.0.0.1 -n 5 >nul\r\n'
                 f'if exist "{old_path}" del /f "{old_path}"\r\n'
+                f'set retries=0\r\n'
                 f':retry\r\n'
-                f'move /y "{current_exe}" "{old_path}"\r\n'
+                f'move /y "{current_exe}" "{old_path}" >nul 2>&1\r\n'
                 f'if errorlevel 1 (\r\n'
-                f'  ping 127.0.0.1 -n 3 >nul\r\n'
+                f'  set /a retries+=1\r\n'
+                f'  if %retries% GEQ 15 (\r\n'
+                f'    echo ERROR: no se pudo reemplazar el exe despues de 15 intentos.\r\n'
+                f'    echo Cierra el launcher manualmente y ejecuta este .bat de nuevo.\r\n'
+                f'    pause\r\n'
+                f'    exit /b 1\r\n'
+                f'  )\r\n'
+                f'  ping 127.0.0.1 -n 2 >nul\r\n'
                 f'  goto retry\r\n'
                 f')\r\n'
-                f'move /y "{tmp_path}" "{current_exe}"\r\n'
+                f'move /y "{tmp_path}" "{current_exe}" >nul 2>&1\r\n'
+                f'if errorlevel 1 (\r\n'
+                f'  echo ERROR: no se pudo mover el nuevo exe.\r\n'
+                f'  move /y "{old_path}" "{current_exe}" >nul 2>&1\r\n'
+                f'  pause\r\n'
+                f'  exit /b 1\r\n'
+                f')\r\n'
+                f'echo Actualizacion completada. Iniciando launcher...\r\n'
                 f'start "" "{current_exe}"\r\n'
                 f'ping 127.0.0.1 -n 3 >nul\r\n'
-                f'if exist "{old_path}" del /f "{old_path}"\r\n'
-                f'del "%~f0"\r\n',
+                f'if exist "{old_path}" del /f "{old_path}" >nul 2>&1\r\n'
+                f'if exist "{tmp_path}" del /f "{tmp_path}" >nul 2>&1\r\n'
+                f'del "%~f0" >nul 2>&1\r\n',
                 encoding="utf-8",
             )
             log.info("UPDATE: lanzando bat de actualizacion")
