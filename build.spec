@@ -27,6 +27,7 @@ a = Analysis(
     ],
     hiddenimports=collect_submodules('skyrim_pack_launcher') + [
         'py7zr', 'rarfile', 'PIL', 'pygame', 'cv2',
+        'undetected_chromedriver',
         'selenium', 'selenium.webdriver', 'selenium.webdriver.chrome',
         'selenium.webdriver.chrome.service', 'selenium.webdriver.chrome.options',
         'selenium.webdriver.common.by', 'selenium.common.exceptions',

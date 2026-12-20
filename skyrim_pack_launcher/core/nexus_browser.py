@@ -1,4 +1,4 @@
-"""Automatizacion de Nexus Mods via Selenium — click en Slow Download."""
+"""Automatizacion de Nexus Mods via undetected-chromedriver."""
 from __future__ import annotations
 
 import time
@@ -8,25 +8,33 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 
+_UC_OK = False
 _SELENIUM_OK = False
 try:
-    from selenium import webdriver
-    from selenium.webdriver.chrome.options import Options
-    from selenium.webdriver.chrome.service import Service
-    from selenium.common.exceptions import (
-        TimeoutException, WebDriverException,
-    )
-    try:
-        from webdriver_manager.chrome import ChromeDriverManager
-        _SELENIUM_OK = True
-    except ImportError:
-        pass
+    import undetected_chromedriver as uc
+    _UC_OK = True
 except ImportError:
     pass
 
+if not _UC_OK:
+    try:
+        from selenium import webdriver
+        from selenium.webdriver.chrome.options import Options
+        from selenium.webdriver.chrome.service import Service
+        from selenium.common.exceptions import (
+            TimeoutException, WebDriverException,
+        )
+        try:
+            from webdriver_manager.chrome import ChromeDriverManager
+            _SELENIUM_OK = True
+        except ImportError:
+            pass
+    except ImportError:
+        pass
+
 
 def is_available() -> bool:
-    return _SELENIUM_OK
+    return _UC_OK or _SELENIUM_OK
 
 
 class NexusBrowser:
@@ -51,18 +59,54 @@ class NexusBrowser:
         log.info(msg)
 
     def start(self) -> bool:
-        if not _SELENIUM_OK:
-            self._status("Selenium no disponible")
+        if _UC_OK:
+            return self._start_uc()
+        if _SELENIUM_OK:
+            return self._start_selenium()
+        self._status("Ni undetected-chromedriver ni selenium disponibles")
+        return False
+
+    def _start_uc(self) -> bool:
+        try:
+            self._status("Preparando auto-descarga...")
+            profile_dir = Path.home() / ".skyrim_launcher_chrome"
+            profile_dir.mkdir(parents=True, exist_ok=True)
+
+            opts = uc.ChromeOptions()
+            opts.add_argument("--start-maximized")
+            opts.add_argument("--no-sandbox")
+            opts.add_argument("--disable-dev-shm-usage")
+            prefs = {
+                "download.default_directory": str(self._download_dir),
+                "download.prompt_for_download": False,
+            }
+            opts.add_experimental_option("prefs", prefs)
+
+            self._driver = uc.Chrome(
+                options=opts,
+                user_data_dir=str(profile_dir),
+                use_subprocess=True,
+            )
+            self._status("Navegador iniciado (anti-deteccion)")
+            return True
+        except Exception as e:
+            if "chrome" in str(e).lower():
+                self._status("Chrome no encontrado — instala Google Chrome")
+            else:
+                self._status(f"Error al iniciar navegador: {e}")
+            log.exception("UC start failed")
             return False
+
+    def _start_selenium(self) -> bool:
         try:
             import concurrent.futures
-            self._status("Preparando auto-descarga (primera vez tarda un poco)...")
+            self._status("Preparando auto-descarga (modo clasico)...")
             with concurrent.futures.ThreadPoolExecutor() as pool:
                 future = pool.submit(ChromeDriverManager().install)
                 try:
                     driver_path = future.result(timeout=60)
                 except concurrent.futures.TimeoutError:
-                    self._status("Timeout preparando chromedriver — modo manual")
+                    self._status("Timeout preparando chromedriver")
                     return False
 
             opts = Options()
@@ -82,14 +126,11 @@ class NexusBrowser:
             self._driver = webdriver.Chrome(service=service, options=opts)
             self._status("Navegador iniciado")
             return True
-        except WebDriverException as e:
-            if "chrome" in str(e).lower() and ("not found" in str(e).lower() or "no such" in str(e).lower()):
-                self._status("Chrome no encontrado — instala Google Chrome para auto-descarga")
-            else:
-                self._status(f"No se pudo iniciar Chrome: {e}")
-            return False
         except Exception as e:
-            self._status(f"Error al iniciar navegador: {e}")
+            if "chrome" in str(e).lower():
+                self._status("Chrome no encontrado — instala Google Chrome")
+            else:
+                self._status(f"Error al iniciar navegador: {e}")
             return False
 
     def close(self) -> None:
@@ -165,24 +206,22 @@ class NexusBrowser:
         try:
             self._status(f"Abriendo: {label}")
             self._driver.get(nexus_url)
-            time.sleep(4)
+            time.sleep(5)
 
             if not self._cookies_dismissed:
                 self._dismiss_cookies()
                 time.sleep(1)
-                self._driver.get(nexus_url)
-                time.sleep(6)
 
             if not self._handle_login():
                 self._status(f"Sin login — descarga manual: {label}")
                 return False
 
-            if not self._click_shadow_button("slow download", max_attempts=8):
+            if not self._click_download_button("slow download", max_attempts=8):
                 self._status(f"Buscando Manual Download...")
-                if self._click_shadow_button("manual download", max_attempts=5) or \
-                   self._click_shadow_button("manual", max_attempts=3):
-                    time.sleep(3)
-                    if not self._click_shadow_button("slow download"):
+                if self._click_download_button("manual download", max_attempts=5) or \
+                   self._click_download_button("manual", max_attempts=3):
+                    time.sleep(4)
+                    if not self._click_download_button("slow download"):
                         self._status(f"No se encontro Slow Download: {label}")
                         return False
                 else:
@@ -196,28 +235,23 @@ class NexusBrowser:
                     self._status(f"Sin login — descarga manual: {label}")
                     return False
                 self._driver.get(nexus_url)
-                time.sleep(4)
-                if not self._click_shadow_button("manual download", max_attempts=5):
-                    self._click_shadow_button("manual", max_attempts=3)
-                time.sleep(2)
-                if not self._click_shadow_button("slow download"):
+                time.sleep(5)
+                if not self._click_download_button("manual download", max_attempts=5):
+                    self._click_download_button("manual", max_attempts=3)
+                time.sleep(3)
+                if not self._click_download_button("slow download"):
                     return False
                 time.sleep(3)
 
-            self._click_shadow_button("standard download", max_attempts=5)
+            self._click_download_button("standard download", max_attempts=5)
             time.sleep(2)
 
             self._status(f"Descarga iniciada: {label}")
             return True
 
-        except TimeoutException:
-            self._status(f"Timeout: {label}")
-            return False
-        except WebDriverException as e:
-            self._status(f"Error navegador: {e}")
-            return False
         except Exception as e:
             self._status(f"Error: {e}")
+            log.exception(f"download_file failed for {label}")
             return False
 
     def _needs_redirect_login(self) -> bool:
@@ -232,7 +266,7 @@ class NexusBrowser:
         except Exception:
             return False
 
-    def _click_shadow_button(self, text: str, max_attempts: int = 15) -> bool:
+    def _click_download_button(self, text: str, max_attempts: int = 15) -> bool:
         js = """
             var target = arguments[0].toLowerCase();
             var found = [];
