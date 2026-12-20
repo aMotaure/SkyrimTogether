@@ -4,13 +4,13 @@
   "recorded_install_date": "2026-12-13",
   "platform": "Windows / Steam",
   "recorded_game_exe_version": "1.7.104.0",
-  "mod_count": 63,
-  "archive_count": 65,
-  "asset_count": 7579,
+  "mod_count": 66,
+  "archive_count": 69,
+  "asset_count": 9072,
   "installed_bytes": 21395015879,
   "download_bytes": 17797110404.0,
   "asset_manifest": "SkyrimT-Assets-v23.csv",
-  "asset_manifest_sha256": "D36960AF242012F3151550C8FD44BE6F0A24C2D34ABE4BC78F922EA149E6F6C4",
+  "asset_manifest_sha256": "F6455FEA6AD8D6C9A1CAD6322B4A29243956B23E2906A106E2E7171774293863",
   "allowed_extensions": [
     ".dds",
     ".nif",
@@ -216,7 +216,7 @@
       "archive_size": 82531423,
       "label": "Water in Wells - mesh-only animated wells-57268-0-8-1708175250",
       "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/57268?tab=files&file_id=471786",
-      "asset_count": 20
+      "asset_count": 29
     },
     {
       "nexus_mod_id": 170403,
@@ -667,6 +667,50 @@
       "label": "Spanish signs - Letreros legendarios-4247-1-6FIX",
       "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/4247?tab=files&file_id=51741",
       "asset_count": 50
+    },
+    {
+      "nexus_mod_id": 146732,
+      "nexus_file_id": 614443,
+      "archive": "BHUNP Simplified and SFW-146732-1-0-1743923842.7z",
+      "archive_sha256": "9BE18FFF59A292F4D2F8A469B6F5511E26D1DD5EF58B43334366057BEC6B0A3F",
+      "archive_size": 203928032,
+      "label": "BHUNP Simplified (Nevernude Physics)",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/146732?tab=files&file_id=614443",
+      "asset_count": 27,
+      "optional": true
+    },
+    {
+      "nexus_mod_id": 46311,
+      "nexus_file_id": 728973,
+      "archive": "01a) HIMBO V5 - Core (Nevernude Body)-46311-5-8-1772908656.7z",
+      "archive_sha256": "3E2CB8CB1F2C497452BE2B87DBE19ED178D3BF97453504C553CCA247F07D6D72",
+      "archive_size": 43941739,
+      "label": "HIMBO V5 Core (Nevernude)",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/46311?tab=files&file_id=728973",
+      "asset_count": 24,
+      "optional": true
+    },
+    {
+      "nexus_mod_id": 46311,
+      "nexus_file_id": 731729,
+      "archive": "02) HIMBO V5 - BG-DG-DB Refits-46311-5-8a-1773592661.7z",
+      "archive_sha256": "0B947E2AC3C526454CC35A390662AF84C56A541D95A252FB645130170996E96D",
+      "archive_size": 842028585,
+      "label": "HIMBO V5 Armor Refits (BG+DG+DB)",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/46311?tab=files&file_id=731729",
+      "asset_count": 1428,
+      "optional": true
+    },
+    {
+      "nexus_mod_id": 1988,
+      "nexus_file_id": 856472,
+      "archive": "XP32 Maximum Skeleton Special Extended 1988 5.07 2026-12-13T09-59Z bqv3tI135.7z",
+      "archive_sha256": "649032B2DD5746715B00DE83066B37904AFD70ABCA7DDC379EAF4E7C1FAF26EA",
+      "archive_size": 2367869,
+      "label": "XPMSE 5.07 Skeleton",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/1988?tab=files&file_id=856472",
+      "asset_count": 5,
+      "optional": true
     }
   ]
 }

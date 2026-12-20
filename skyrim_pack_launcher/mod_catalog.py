@@ -22,6 +22,7 @@ CATEGORIES_ORDER = [
     "Magia y efectos",
     "Objetos y muebles",
     "Interfaz y señales",
+    "Cuerpos (opcional)",
 ]
 
 # nexus_mod_id -> ModInfo
@@ -357,6 +358,23 @@ CATALOG: dict[int, ModInfo] = {
         "Static Mesh Improvement Mod",
         "Mejora modelos 3D de objetos estáticos: cuerdas, cadenas, cestas.",
         "Objetos y muebles",
+    ),
+
+    # === Cuerpos ===
+    146732: ModInfo(
+        "BHUNP (cuerpo femenino)",
+        "Reemplaza el cuerpo femenino por BHUNP con fisica y nevernude.",
+        "Cuerpos (opcional)",
+    ),
+    46311: ModInfo(
+        "HIMBO (cuerpo masculino)",
+        "Reemplaza el cuerpo masculino por HIMBO con ropa interior.",
+        "Cuerpos (opcional)",
+    ),
+    1988: ModInfo(
+        "XPMSE (esqueleto extendido)",
+        "Esqueleto necesario para cuerpos BHUNP/HIMBO y animaciones.",
+        "Cuerpos (opcional)",
     ),
 }
 

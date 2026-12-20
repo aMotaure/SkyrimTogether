@@ -1,0 +1,11 @@
+ExtraBreast1L.amplitude 0.75 0.75
+ExtraBreast2L.amplitude 0.75 0.75
+ExtraBreast3L.amplitude 0.75 0.75
+ExtraBreast1R.amplitude 0.75 0.75
+ExtraBreast2R.amplitude 0.75 0.75
+ExtraBreast3R.amplitude 0.75 0.75
+
+RBreast.amplitude 0.75 0.75
+LBreast.amplitude 0.75 0.75
+
+Breast.amplitude 0.75 0.75

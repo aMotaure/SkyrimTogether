@@ -58,9 +58,9 @@ def extract_assets_from_archive(
     ext = archive_path.suffix.lower()
     staging_dir.mkdir(parents=True, exist_ok=True)
 
-    entry_to_asset: dict[str, Asset] = {}
+    entry_to_asset: dict[str, list[Asset]] = {}
     for a in assets:
-        entry_to_asset[a.archive_entry] = a
+        entry_to_asset.setdefault(a.archive_entry, []).append(a)
 
     try:
         if ext == ".7z":
@@ -79,7 +79,7 @@ def extract_assets_from_archive(
 
 def _extract_7z(
     archive_path: Path,
-    entry_to_asset: dict[str, Asset],
+    entry_to_asset: dict[str, list[Asset]],
     staging_dir: Path,
     progress_cb,
     skip_hash_check: bool = False,
@@ -89,6 +89,7 @@ def _extract_7z(
     ok: list[tuple[Asset, Path]] = []
     errors: list[tuple[Asset, str]] = []
     done = 0
+    total_assets = sum(len(v) for v in entry_to_asset.values())
 
     with py7zr.SevenZipFile(str(archive_path), "r") as sz:
         entries = sz.getnames()
@@ -96,11 +97,12 @@ def _extract_7z(
 
         targets = []
         entry_remap: dict[str, str] = {}
-        for csv_entry, asset in entry_to_asset.items():
+        for csv_entry in entry_to_asset:
             norm = _normalize(csv_entry)
             original = _match_entry(norm, exact_map, lower_map)
             if original:
-                targets.append(original)
+                if original not in targets:
+                    targets.append(original)
                 entry_remap[original] = csv_entry
 
         if not targets:
@@ -109,8 +111,9 @@ def _extract_7z(
             if entries and entry_to_asset:
                 log.warning(f"  archive sample: {entries[0]}")
                 log.warning(f"  expected sample: {next(iter(entry_to_asset))}")
-            for a in entry_to_asset.values():
-                errors.append((a, "miembro no encontrado en archivo"))
+            for asset_list in entry_to_asset.values():
+                for a in asset_list:
+                    errors.append((a, "miembro no encontrado en archivo"))
             return ok, errors
 
         import tempfile
@@ -120,18 +123,78 @@ def _extract_7z(
                 csv_entry = entry_remap.get(name)
                 if not csv_entry:
                     continue
-                asset = entry_to_asset.get(csv_entry)
-                if not asset:
+                asset_list = entry_to_asset.get(csv_entry, [])
+                if not asset_list:
                     continue
                 extracted_file = Path(tmp) / name
                 if not extracted_file.is_file():
-                    errors.append((asset, "no se pudo extraer"))
+                    for asset in asset_list:
+                        errors.append((asset, "no se pudo extraer"))
                     continue
                 data = extracted_file.read_bytes()
+                for asset in asset_list:
+                    if not skip_hash_check:
+                        actual_sha = sha256_bytes(data)
+                        if actual_sha.upper() != asset.sha256.upper():
+                            errors.append((asset, f"hash no coincide: esperado {asset.sha256[:12]}…, obtenido {actual_sha[:12]}…"))
+                            continue
+                    valid, norm_path = validate_data_path(asset.data_path)
+                    if not valid:
+                        errors.append((asset, f"ruta no válida: {norm_path}"))
+                        continue
+                    dst = staging_dir / norm_path
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    with open(dst, "wb") as f:
+                        f.write(data)
+                    ok.append((asset, dst))
+                done += 1
+                if progress_cb:
+                    progress_cb(done, total_assets)
+
+    all_assets = [a for al in entry_to_asset.values() for a in al]
+    ok_set = {id(a) for a, _ in ok}
+    err_set = {id(a) for a, _ in errors}
+    for a in all_assets:
+        if id(a) not in ok_set and id(a) not in err_set:
+            errors.append((a, "miembro no extraído"))
+
+    return ok, errors
+
+
+def _extract_zip(
+    archive_path: Path,
+    entry_to_asset: dict[str, list[Asset]],
+    staging_dir: Path,
+    progress_cb,
+    skip_hash_check: bool = False,
+) -> tuple[list[tuple[Asset, Path]], list[tuple[Asset, str]]]:
+    ok: list[tuple[Asset, Path]] = []
+    errors: list[tuple[Asset, str]] = []
+    done = 0
+    total_assets = sum(len(v) for v in entry_to_asset.values())
+
+    with zipfile.ZipFile(str(archive_path), "r") as zf:
+        names = zf.namelist()
+        exact_map, lower_map = _build_maps(names)
+
+        for csv_entry, asset_list in entry_to_asset.items():
+            norm = _normalize(csv_entry)
+            original = _match_entry(norm, exact_map, lower_map)
+            if not original:
+                for asset in asset_list:
+                    errors.append((asset, "miembro no encontrado en ZIP"))
+                continue
+            try:
+                data = zf.read(original)
+            except Exception as exc:
+                for asset in asset_list:
+                    errors.append((asset, f"error leyendo del ZIP: {exc}"))
+                continue
+            for asset in asset_list:
                 if not skip_hash_check:
                     actual_sha = sha256_bytes(data)
                     if actual_sha.upper() != asset.sha256.upper():
-                        errors.append((asset, f"hash no coincide: esperado {asset.sha256[:12]}…, obtenido {actual_sha[:12]}…"))
+                        errors.append((asset, f"hash no coincide"))
                         continue
                 valid, norm_path = validate_data_path(asset.data_path)
                 if not valid:
@@ -144,65 +207,14 @@ def _extract_7z(
                 ok.append((asset, dst))
             done += 1
             if progress_cb:
-                progress_cb(done, len(entry_to_asset))
-
-    for csv_entry, asset in entry_to_asset.items():
-        if asset not in [a for a, _ in ok] and asset not in [a for a, _ in errors]:
-            errors.append((asset, "miembro no extraído"))
-
-    return ok, errors
-
-
-def _extract_zip(
-    archive_path: Path,
-    entry_to_asset: dict[str, Asset],
-    staging_dir: Path,
-    progress_cb,
-    skip_hash_check: bool = False,
-) -> tuple[list[tuple[Asset, Path]], list[tuple[Asset, str]]]:
-    ok: list[tuple[Asset, Path]] = []
-    errors: list[tuple[Asset, str]] = []
-    done = 0
-
-    with zipfile.ZipFile(str(archive_path), "r") as zf:
-        names = zf.namelist()
-        exact_map, lower_map = _build_maps(names)
-
-        for csv_entry, asset in entry_to_asset.items():
-            norm = _normalize(csv_entry)
-            original = _match_entry(norm, exact_map, lower_map)
-            if not original:
-                errors.append((asset, "miembro no encontrado en ZIP"))
-                continue
-            try:
-                data = zf.read(original)
-            except Exception as exc:
-                errors.append((asset, f"error leyendo del ZIP: {exc}"))
-                continue
-            if not skip_hash_check:
-                actual_sha = sha256_bytes(data)
-                if actual_sha.upper() != asset.sha256.upper():
-                    errors.append((asset, f"hash no coincide"))
-                    continue
-            valid, norm_path = validate_data_path(asset.data_path)
-            if not valid:
-                errors.append((asset, f"ruta no válida: {norm_path}"))
-                continue
-            dst = staging_dir / norm_path
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            with open(dst, "wb") as f:
-                f.write(data)
-            ok.append((asset, dst))
-            done += 1
-            if progress_cb:
-                progress_cb(done, len(entry_to_asset))
+                progress_cb(done, total_assets)
 
     return ok, errors
 
 
 def _extract_rar(
     archive_path: Path,
-    entry_to_asset: dict[str, Asset],
+    entry_to_asset: dict[str, list[Asset]],
     staging_dir: Path,
     progress_cb,
     skip_hash_check: bool = False,
@@ -210,43 +222,47 @@ def _extract_rar(
     try:
         import rarfile
     except ImportError:
-        return [], [(a, "rarfile no instalado") for a in entry_to_asset.values()]
+        return [], [(a, "rarfile no instalado") for al in entry_to_asset.values() for a in al]
 
     ok: list[tuple[Asset, Path]] = []
     errors: list[tuple[Asset, str]] = []
     done = 0
+    total_assets = sum(len(v) for v in entry_to_asset.values())
 
     with rarfile.RarFile(str(archive_path), "r") as rf:
         names = rf.namelist()
         exact_map, lower_map = _build_maps(names)
 
-        for csv_entry, asset in entry_to_asset.items():
+        for csv_entry, asset_list in entry_to_asset.items():
             norm = _normalize(csv_entry)
             original = _match_entry(norm, exact_map, lower_map)
             if not original:
-                errors.append((asset, "miembro no encontrado en RAR"))
+                for asset in asset_list:
+                    errors.append((asset, "miembro no encontrado en RAR"))
                 continue
             try:
                 data = rf.read(original)
             except Exception as exc:
-                errors.append((asset, f"error leyendo del RAR: {exc}"))
+                for asset in asset_list:
+                    errors.append((asset, f"error leyendo del RAR: {exc}"))
                 continue
-            if not skip_hash_check:
-                actual_sha = sha256_bytes(data)
-                if actual_sha.upper() != asset.sha256.upper():
-                    errors.append((asset, f"hash no coincide"))
+            for asset in asset_list:
+                if not skip_hash_check:
+                    actual_sha = sha256_bytes(data)
+                    if actual_sha.upper() != asset.sha256.upper():
+                        errors.append((asset, f"hash no coincide"))
+                        continue
+                valid, norm_path = validate_data_path(asset.data_path)
+                if not valid:
+                    errors.append((asset, f"ruta no válida: {norm_path}"))
                     continue
-            valid, norm_path = validate_data_path(asset.data_path)
-            if not valid:
-                errors.append((asset, f"ruta no válida: {norm_path}"))
-                continue
-            dst = staging_dir / norm_path
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            with open(dst, "wb") as f:
-                f.write(data)
-            ok.append((asset, dst))
+                dst = staging_dir / norm_path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with open(dst, "wb") as f:
+                    f.write(data)
+                ok.append((asset, dst))
             done += 1
             if progress_cb:
-                progress_cb(done, len(entry_to_asset))
+                progress_cb(done, total_assets)
 
     return ok, errors

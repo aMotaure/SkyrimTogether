@@ -1,0 +1,9 @@
+################################################################################################
+# This is the CBPC - Slots Config
+#
+# # ->This is the comment character.
+#
+################################################################################################
+[Settings]
+
+Slots= 32,35,46,47,49,52,56    # 32 is the standard body slot. The rest for supporting bikini/modular armors.

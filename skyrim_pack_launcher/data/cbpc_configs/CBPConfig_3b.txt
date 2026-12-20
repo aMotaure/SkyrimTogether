@@ -1,0 +1,232 @@
+# START ExtraBreast
+
+# Linear spring stiffness 004
+ExtraBreast1L.stiffness 0.022 0.056
+ExtraBreast2L.stiffness 0.034 0.045
+ExtraBreast3L.stiffness 0.026 0.0760
+
+# Quadratic Spring stiffness 0001
+ExtraBreast1L.stiffness2 0.009 0.07
+ExtraBreast2L.stiffness2 0.012 0.013
+ExtraBreast3L.stiffness2 0.00245 0.002
+
+# Velocity removed/tick 1.0 would be all velocity removed 012
+ExtraBreast1L.damping 0.040 0.035
+ExtraBreast2L.damping 0.040 0.10
+ExtraBreast3L.damping 0.60 0.11
+
+# Maximum number of units positio can diverge from target 64
+ExtraBreast1L.Xmaxoffset 1.65 1.65
+ExtraBreast1L.Xminoffset -2.3 -2.3
+ExtraBreast1L.Ymaxoffset 2.3 2.3
+ExtraBreast1L.Yminoffset -0.8 -0.8
+ExtraBreast1L.Zmaxoffset 2.3 2.3
+ExtraBreast1L.Zminoffset -2.3 -2.3
+ExtraBreast2L.Xmaxoffset 1.38 1.38
+ExtraBreast2L.Xminoffset -2.76 -2.76
+ExtraBreast2L.Ymaxoffset 2.76 2.76
+ExtraBreast2L.Yminoffset -0.8 -0.8
+ExtraBreast2L.Zmaxoffset 2.76 2.76
+ExtraBreast2L.Zminoffset -2.76 -2.76
+ExtraBreast3L.Xmaxoffset 1.265 1.265
+ExtraBreast3L.Xminoffset -2.53 -2.53
+ExtraBreast3L.Ymaxoffset 2.53 2.53
+ExtraBreast3L.Yminoffset -0.8 -0.8
+ExtraBreast3L.Zmaxoffset 2.53 2.53
+ExtraBreast3L.Zminoffset -2.53 -2.53
+
+# Time Quanta for the physics in ms 4 means that a 16ms frame would be broken down into 4 4ms steps
+ExtraBreast1L.timetick 2.1875 2.1875
+ExtraBreast2L.timetick 1.9687 1.9687
+ExtraBreast3L.timetick 1.75 1.75
+ExtraBreast1L.timetickRot 1.2 1.0488
+ExtraBreast2L.timetickRot 1.1 0.9488
+ExtraBreast3L.timetickRot 1 0.8488
+
+# Scale of the motion in X/Y/Z - Side, FrontnBack, UpnDown
+ExtraBreast1L.linearX 0.5508 0.2754
+ExtraBreast1L.linearY 0.21 0.105
+ExtraBreast1L.linearZ 0.5812 0.2906
+ExtraBreast2L.linearX 0.5508 0.2754
+ExtraBreast2L.linearY 0.21 0.105
+ExtraBreast2L.linearZ 0.9259 0.46295
+ExtraBreast3L.linearX 0.5508 0.2754
+ExtraBreast3L.linearY 0.21 0.105
+ExtraBreast3L.linearZ 0.5706 0.2853
+
+ExtraBreast1L.timeStep 0.50 0.50
+ExtraBreast2L.timeStep 0.60 0.60
+ExtraBreast3L.timeStep 0.55 0.55
+
+
+ExtraBreast1L.linearZrotationY -0.2 -0.2
+ExtraBreast2L.linearZrotationY -0.2 -0.2
+ExtraBreast3L.linearZrotationY -0.2 -0.2
+
+ExtraBreast1L.collisionFriction 0.1 0.1
+ExtraBreast2L.collisionFriction 0.1 0.1
+ExtraBreast3L.collisionFriction 0.1 0.1
+
+ExtraBreast1L.collisionElastic 1.0 1.0
+ExtraBreast2L.collisionElastic 1.0 1.0
+ExtraBreast3L.collisionElastic 1.0 1.0
+
+ExtraBreast1L.collisionPenetration 0.3 0.3
+ExtraBreast2L.collisionPenetration 0.3 0.3
+ExtraBreast3L.collisionPenetration 0.3 0.3
+
+ExtraBreast1L.collisionMultiplerRot 1 1
+ExtraBreast2L.collisionMultiplerRot 1 1
+ExtraBreast3L.collisionMultiplerRot 1 1
+
+ExtraBreast1R.collisionXminoffset -1 -1
+ExtraBreast2R.collisionXminoffset -1 -1
+ExtraBreast3R.collisionXminoffset -1 -1
+
+ExtraBreast1R.collisionFriction 0.1 0.1
+ExtraBreast2R.collisionFriction 0.1 0.1
+ExtraBreast3R.collisionFriction 0.1 0.1
+
+ExtraBreast1R.collisionElastic 1.0 1.0
+ExtraBreast2R.collisionElastic 1.0 1.0
+ExtraBreast3R.collisionElastic 1.0 1.0
+
+ExtraBreast1R.collisionPenetration 0.3 0.3
+ExtraBreast2R.collisionPenetration 0.3 0.3
+ExtraBreast3R.collisionPenetration 0.3 0.3
+
+ExtraBreast1R.collisionMultiplerRot 1 1
+ExtraBreast2R.collisionMultiplerRot 1 1
+ExtraBreast3R.collisionMultiplerRot 1 1
+
+# Scale of the bones rotation around the X axis
+ExtraBreast1L.rotationalX 0.07825 0.039175
+ExtraBreast1L.rotationalY 0.1065 0.05325
+ExtraBreast1L.rotationalZ -0.0665 -0.03325
+ExtraBreast2L.rotationalX 0.07605 0.038025
+ExtraBreast2L.rotationalY 0.1021 0.05105
+ExtraBreast2L.rotationalZ -0.1021 -0.05105
+ExtraBreast3L.rotationalX 0.0739 0.03695
+ExtraBreast3L.rotationalY 0.1078 0.0539
+ExtraBreast3L.rotationalZ -0.0878 -0.0439
+
+ExtraBreast1L.timeStepRot 0.5 0.5
+ExtraBreast2L.timeStepRot 0.45 0.45
+ExtraBreast3L.timeStepRot 0.40 0.40
+
+ExtraBreast1R.timeStepRot 0.5 0.5
+ExtraBreast2R.timeStepRot 0.45 0.45
+ExtraBreast3R.timeStepRot 0.40 0.40
+
+# END
+
+# START ExtraBreast
+
+# Linear spring stiffness 004
+ExtraBreast1R.stiffness 0.022 0.056
+ExtraBreast2R.stiffness 0.034 0.045
+ExtraBreast3R.stiffness 0.026 0.0760
+
+# Quadratic Spring stiffness 0001
+ExtraBreast1R.stiffness2 0.009 0.07
+ExtraBreast2R.stiffness2 0.012 0.013
+ExtraBreast3R.stiffness2 0.00245 0.002
+
+
+# Velocity removed/tick 1.0 would be all velocity removed 012
+ExtraBreast1R.damping 0.040 0.035
+ExtraBreast2R.damping 0.040 0.10
+ExtraBreast3R.damping 0.60 0.11
+
+# Maximum number of units positio can diverge from target 64
+ExtraBreast1R.Xmaxoffset 2.3 2.3
+ExtraBreast1R.Xminoffset -1.65 -1.65
+ExtraBreast1R.Ymaxoffset 2.3 2.3
+ExtraBreast1R.Yminoffset -0.8 -0.8
+ExtraBreast1R.Zmaxoffset 2.3 2.3
+ExtraBreast1R.Zminoffset -2.3 -2.3
+ExtraBreast2R.Xmaxoffset 2.76 2.76
+ExtraBreast2R.Xminoffset -1.38 -1.38
+ExtraBreast2R.Ymaxoffset 2.76 2.76
+ExtraBreast2R.Yminoffset -0.8 -0.8
+ExtraBreast2R.Zmaxoffset 2.76 2.76
+ExtraBreast2R.Zminoffset -2.76 -2.76
+ExtraBreast3R.Xmaxoffset 2.53 2.53
+ExtraBreast3R.Xminoffset -1.265 -1.265
+ExtraBreast3R.Ymaxoffset 2.53 2.53
+ExtraBreast3R.Yminoffset -0.8 -0.8
+ExtraBreast3R.Zmaxoffset 2.53 2.53
+ExtraBreast3R.Zminoffset -2.53 -2.53
+
+# Time Quanta for the physics in ms 4 means that a 16ms frame would be broken down into 4 4ms steps
+ExtraBreast1R.timetick 2.1875 2.1875
+ExtraBreast2R.timetick 1.9687 1.9687
+ExtraBreast3R.timetick 1.75 1.75
+ExtraBreast1R.timetickRot 1.2 1.0488
+ExtraBreast2R.timetickRot 1.1 0.9488
+ExtraBreast3R.timetickRot 1 0.8488
+
+# Scale of the motion in X/Y/Z - Side, FrontnBack, UpnDown
+ExtraBreast1R.linearX 0.5508 0.2754
+ExtraBreast1R.linearY 0.21 0.105
+ExtraBreast1R.linearZ 0.5812 0.2906
+ExtraBreast2R.linearX 0.5508 0.2754
+ExtraBreast2R.linearY 0.21 0.105
+ExtraBreast2R.linearZ 0.9259 0.46295
+ExtraBreast3R.linearX 0.5508 0.2754
+ExtraBreast3R.linearY 0.21 0.105
+ExtraBreast3R.linearZ 0.5706 0.2853
+
+# Scale of the bones rotation around the X axis
+ExtraBreast1R.rotationalX 0.07825 0.039175
+ExtraBreast1R.rotationalY 0.1065 0.05325
+ExtraBreast1R.rotationalZ 0.0665 0.03325
+ExtraBreast2R.rotationalX 0.07605 0.038025
+ExtraBreast2R.rotationalY 0.1021 0.05105
+ExtraBreast2R.rotationalZ 0.1021 0.05105
+ExtraBreast3R.rotationalX 0.0739 0.03695
+ExtraBreast3R.rotationalY 0.1078 0.0539
+ExtraBreast3R.rotationalZ 0.0878 0.0439
+
+ExtraBreast1R.timeStep 0.50 0.50
+ExtraBreast2R.timeStep 0.60 0.60
+ExtraBreast3R.timeStep 0.55 0.55
+
+ExtraBreast1L.linearZrotationY -0.2 -0.2
+ExtraBreast2L.linearZrotationY -0.2 -0.2
+ExtraBreast3L.linearZrotationY -0.2 -0.2
+
+ExtraBreast1L.linearXspreadforceZ 0.0 0.0
+ExtraBreast2L.linearXspreadforceZ 0.0 0.0
+ExtraBreast3L.linearXspreadforceZ 0.0 0.0
+ExtraBreast1L.linearYspreadforceX 0.5 0.5
+ExtraBreast2L.linearYspreadforceX 0.5 0.5
+ExtraBreast3L.linearYspreadforceX 0.5 0.5
+ExtraBreast1L.linearZspreadforceX 1.0 1.0
+ExtraBreast2L.linearZspreadforceX 1.0 1.0
+ExtraBreast3L.linearZspreadforceX 1.0 1.0
+
+ExtraBreast1R.linearZrotationY 0.2 0.2
+ExtraBreast2R.linearZrotationY 0.2 0.2
+ExtraBreast3R.linearZrotationY 0.2 0.2
+
+ExtraBreast1R.linearXspreadforceZ 0.0 0.0
+ExtraBreast2R.linearXspreadforceZ 0.0 0.0
+ExtraBreast3R.linearXspreadforceZ 0.0 0.0
+ExtraBreast1R.linearYspreadforceX -0.5 -0.5
+ExtraBreast2R.linearYspreadforceX -0.5 -0.5
+ExtraBreast3R.linearYspreadforceX -0.5 -0.5
+ExtraBreast1R.linearZspreadforceX -1.0 -1.0
+ExtraBreast2R.linearZspreadforceX -1.0 -1.0
+ExtraBreast3R.linearZspreadforceX -1.0 -1.0
+
+ExtraBreast1L.linearXrotationZ 1.2 1.2
+ExtraBreast2L.linearXrotationZ 1.2 1.2
+ExtraBreast3L.linearXrotationZ 1.2 1.2
+ExtraBreast1R.linearXrotationZ 1.2 1.2
+ExtraBreast2R.linearXrotationZ 1.2 1.2
+ExtraBreast3R.linearXrotationZ 1.2 1.2
+# END
+
+
+#Tuning.rate 300

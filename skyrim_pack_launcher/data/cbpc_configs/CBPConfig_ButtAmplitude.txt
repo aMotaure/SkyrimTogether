@@ -1,0 +1,4 @@
+RButt.amplitude 0.75 0.75
+LButt.amplitude 0.75 0.75
+
+Butt.amplitude 0.75 0.75

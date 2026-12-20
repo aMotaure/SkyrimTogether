@@ -1,0 +1,254 @@
+##############################################################################
+# Conditions
+#
+# Condition functions supported: IsRaceFormId(espname|000000), IsRaceName(string), ActorName(string), ActorFormId(espname|000000), IsInFaction(espname|000000), IsPlayerTeammate(), IsFemale(), HasKeywordId(espname|000000), HasKeywordName(string), IsActorBase(espname|000000), IsUnique(), IsVoiceType(espname|000000), IsCombatStyle(espname|000000), IsClass(espname|000000)
+# For formids, you can either use with espname: (espname|000000) or for Skyrim.esm, without the esp name: (00000000)
+# You can use multiple functions with AND and OR logical operations. They are splitted with AND first and then OR like CK syntax
+# You can prefix the functions with the word NOT for negative conditions like NOT IsFemale()
+#
+##############################################################################
+
+[Options]
+Conditions = IsFemale()
+Priority = 20
+
+##############################################################################
+# Extra Options
+##############################################################################
+[ExtraOptions]
+
+BellyBulge=2.0	   			#This is the multiplier for the new special belly bulge for vagina penetration. Higher values would cause a bigger lump on the belly. 0 would disable this special setting.
+
+BellyBulgeMax=8.0          #This is the horizontal max position of the belly bulge
+
+BellyBulgePosLowest=-8.0    #This is the vertical position of the belly bulge
+
+BellyBulgeReturnTime=2.0 #This is the duration takes in seconds for belly bulge to return to its original position.
+
+BellyBulgeNodes=AnimObWWD 3,WWD 3,WWD 4,WWTongue 2,VLDick02,VLDick03,VLDick04,VLDick05,VLDick06,TD 3,SkeeverD 02,TentacleLeft06,TentacleLeft07,TentacleLeft08,TentacleLeft09,TentacleLeft10,LTentacleLeft06,LTentacleLeft07,LTentacleLeft08,LTentacleLeft09,LTentacleLeft10,RTentacleLeft06,RTentacleLeft07,RTentacleLeft08,RTentacleLeft09,RTentacleLeft10,TailStinger,TailStinger 2,SCD 2,SCD 3,SCD 4,SCD 5,SCD 6,SCD 7,RD Base,RD 2,NP 14,NPB 14,HS 3,GS 3,GD 3,CO 3,COEgg 1,COEgg 2,COEgg 3,COEgg 4,COEgg 5,NPC IcePenis01,NPC IceGenital03,FD 3DwarvenSpiderDildo01,DwarvenSpiderDildo02,DwarvenSpiderDildo03,DD 2,ElkD03,ElkD04,CO 3,CO 4,CO 5,COEgg 1,COEgg 2,COEgg 3,COEgg 4,COEgg 5,Worm Base,CDPenis 2,BoarDick03,BearD 4,NPC Genitals01 [Gen01],AnimObjectB,CDPeniscol 2,COcol 3,COcol 4,COcol 5,DDcol 2,FDcol 3,GDcol 3,Base,RD 2,RDcol Base,RDcol 2,SCDcol 2,SkeeverDcol 02,TDcol 3,WWDcol 4,WWD 3, WWD 4, WWTongue 2,NPcol 14,NPBcol 14,BearDcol 4,BearTonguecol 1,COEggcol 1,COEggcol 2,COEggcol 3,COEggcol 4,COEggcol 5,Worm Basecol,GScol 3,GScol 4,HScol 3,HScol 4,HScol 5,GiantTonguecol 1,GiantTonguecol 2,GiantTonguecol 3,Lurker Egg col 01,Lurker Egg col 02,Lurker Egg col 03,Lurker Egg col 04,Lurker Egg col 05,Lurker Egg col 06,NPcol 14,NPBcol 14,CO 3,COEgg 1,COEgg 2,COEgg 3,COEgg 4,COEgg 5,ElkD03,DwarvenSpiderDeldo03,NPC IcePenis01,TailStinger,TentacleLeft06,WWTongue 2,AH 2,AH 3,AH 4,AH 5,AH 6,AH Egg01,AH Egg02,AH Egg03,AH Egg04,SAIO01,SAIO02,SAIO03,SAIO04,SAIO05,SAIO06,SAIO07,Torso Rock 1,Torso Rock 2,NPC Torso Rock 1,NPC Torso Rock 2,DwarvenInjector,DwarvenBattery01,DwarvenBattery02,DwarvenTool[Right],Goat_Tongue04,Goat_Tongue05,Goat_Tongue06,Goat_Tongue07,Goat_Tongue08,Goat_Penis02,Goat_Penis03,Goat_Penis04,Goat_Penis05,Goat_Penis06,Horker_Penis03,Horker_Penis04,Horker_Penis05,Horker_Penis06,Horker_Penis07,Horker_Penis08,Horker_Penis09
+#These are the node names to match for belly bulge collision with pelvis node. You can add more than one separated with ","
+
+VaginaOpeningMultiplier=3  	#This is the multiplier for vagina opening.
+
+VaginaOpeningLimit=20.0	  #This is the limit for vagina opening.
+
+##############################################################################
+# Node Lists
+##############################################################################
+
+[PlayerNodes] #These are predefined, so adding wouldn't have any effect. But if you remove them, you won't get collision for that node.
+LeftWandNode
+RightWandNode
+
+[AffectedNodes] #Define nodes here first, then set the collision spheres down
+NPC L Breast (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+NPC R Breast (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+NPC L Butt (@NPC L Butt,@NPC R Butt,@NPC L Thigh [LThg],@NPC R Thigh [RThg],@NPC Genitals01 [Gen01],@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+NPC R Butt (@NPC L Butt,@NPC R Butt,@NPC L Thigh [LThg],@NPC R Thigh [RThg],@NPC Genitals01 [Gen01],@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+#NPC Belly (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03,@NPC L Butt,@NPC R Butt,@NPC Genitals01 [Gen01])
+#NPC Pelvis [Pelv] (@NPC L Butt,@NPC R Butt,@NPC L Thigh [LThg],@NPC R Thigh [RThg],@L Breast01,@R Breast01,@L Breast02,@R Breast02,@L Breast03,@R Breast03)
+NPC Spine1 [Spn1] (@NPC L Butt,@NPC R Butt,@NPC L Thigh [LThg],@NPC R Thigh [RThg],@L Breast01,@R Breast01,@L Breast02,@R Breast02,@L Breast03,@R Breast03)
+
+L Breast01 (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+R Breast01 (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+
+L Breast02 (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+R Breast02 (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+
+L Breast03 (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+R Breast03 (@L Breast01,@L Breast02,@L Breast03,@R Breast01,@R Breast02,@R Breast03)
+
+NPC L RearThigh (@NPC L Butt,@NPC R Butt,@NPC L Thigh [LThg],@NPC R Thigh [RThg],@NPC L Calf [RClf],@NPC R Calf [RClf],@NPC Genitals01 [Gen01])
+NPC R RearThigh (@NPC L Butt,@NPC R Butt,@NPC L Thigh [LThg],@NPC R Thigh [RThg],@NPC L Calf [RClf],@NPC R Calf [RClf],@NPC Genitals01 [Gen01])
+
+NPC L Pussy02 (@NPC L Butt,@NPC R Butt,@NPC Genitals01 [Gen01],@NPC L Thigh [LThg],@NPC R Thigh [RThg])
+NPC R Pussy02 (@NPC L Butt,@NPC R Butt,@NPC Genitals01 [Gen01],@NPC L Thigh [LThg],@NPC R Thigh [RThg])
+Clitoral1 (@NPC L Butt,@NPC R Butt,@NPC Genitals01 [Gen01],NPC L Thigh [LThg],NPC R Thigh [RThg])
+VaginaB1 (@NPC L Butt,@NPC R Butt,@NPC Genitals01 [Gen01],NPC L Thigh [LThg],NPC R Thigh [RThg])
+
+[ColliderNodes] #Define nodes here first, then set the collision spheres down
+
+NPC Root [Root]
+
+NPC Head [Head]
+
+L Breast01
+R Breast01
+
+L Breast02
+R Breast02
+
+L Breast03
+R Breast03
+
+NPC L UpperArm [LUar]
+NPC R UpperArm [RUar]
+
+NPC L Forearm [LLar]
+NPC R Forearm [RLar]
+
+NPC L Hand [LHnd]
+NPC R Hand [RHnd]
+
+NPC L Finger02 [LF02]
+NPC R Finger02 [RF02]
+NPC L Finger12 [LF12]
+NPC R Finger12 [RF12]
+#NPC L Finger22 [LF22]
+#NPC R Finger22 [RF22]
+#NPC L Finger32 [LF32]
+#NPC R Finger32 [RF32]
+NPC L Finger42 [LF42]
+NPC R Finger42 [RF42]
+
+NPC Genitals01 [Gen01]
+
+NPC L Butt
+NPC R Butt
+
+NPC L Thigh [LThg]
+NPC R Thigh [RThg]
+
+NPC L Calf [LClf]
+NPC R Calf [RClf]
+
+NPC L Foot [Lft ]
+NPC R Foot [Rft ]
+
+##############################################################################
+# Collision spheres
+#
+# Multiple lines are supported.
+# You can include 0 and 100 weight settings for npcs separating them with |
+# Format is: x0,y0,z0,radius0 | x100,y100,z100,radius100
+#
+##############################################################################
+# Collision capsules
+#
+# Multiple lines are supported.
+# You can include 0 and 100 weight settings for npcs separating them with |
+# The two points of one capsule are combined with &
+# Format is: P1x0,P1y0,P1z0,P1Radius0  & P2x0,P2y0,P2z0,P2Radius0 | P1x100,P1y100,P1z100,P1Radius100 & P2x100,P2y100,P2z100,P2Radius100
+#
+##############################################################################
+# Affected Nodes
+
+[NPC L Breast]
+0.5,4,-4.5,4 | 0.5,4,-4.5,4.5
+[NPC R Breast]
+-0.5,4,-4.5,4 | -0.5,4,-4.5,4.5
+
+[NPC L Butt]
+-2,3.5,5,4.5 | -1.8,4,-4.5,5.5
+[NPC R Butt]
+2,3.5,5,4.5 | 3,3.5,-6,5.5
+
+#[HDT Belly]
+#0,2.25,-1.5,4 | 0,2.25,-1.5,5
+
+#[NPC Belly]
+#0,3,-2.5,6.0 | 0,3,-2.5,6.0
+
+#[NPC Pelvis [Pelv]] #For Female Genitals
+#0,-1,-3.5,2.5 | 0,-1,-3.5,2.5
+
+[NPC Spine1 [Spn1]] #For Female Belly
+0,3,-5,7 | 0,3,-5,7
+
+[L Breast01]
+0.5,2,0.75,3.6 | 0,2,0.75,4.5
+[R Breast01]
+-0.5,2,0.75,3.6 | -0,2,0.75,4.5
+
+[L Breast02]
+1.7,-0.5,1.1,3 | 1,-0.5,0.8,4
+[R Breast02]
+-1.7,-0.5,1.1,3 | -1,-0.5,0.8,4
+
+[L Breast03]
+2.6,-3,0.3,2.5 | 1.8,-3,-0.2,3.6
+[R Breast03]
+-2.6,-3,0.3,2.5 | -1.8,-3,-0.2,3.6
+
+[NPC L Pussy02]
+1,-3.5,0,1.6 & 1,1.8,0.5,1.6
+[NPC R Pussy02]
+-1,-3.5,0,1.6 & -1,1.8,0.5,1.6
+[VaginaB1]
+0,0.8,-0.3,2.0 | 0,0.8,-0.3,2.0
+[Clitoral1]
+0,0.5,0.8,1.7 | 0,0.5,0.8,1.7
+
+[NPC L RearThigh]
+1,4,-13,5.3 & -0.5,6.3,6,4 | 1,3,-12,6 & -0.5,6.3,6,4
+[NPC R RearThigh]
+-1,4,-13,5.3 & 0.5,6.3,6,4 | -1,3,-12,6 & 0.5,6.3,6,4
+
+##############################################################################
+# Collider Nodes
+
+[LeftWandNode]
+0,-6.0,-2.0,3.0
+
+[RightWandNode]
+0,-6.0,-2.0,3.0
+
+[NPC Head [Head]]
+0.0,3.0,2.0,7.0 | 0.0,3.0,2.0,7.0
+
+[NPC L Calf [LClf]]
+-0.5,-2,0.5,3 & 0,0,25,2.5 | 0,-2.5,1.5,4 & 0,-0.5,25,3
+[NPC R Calf [RClf]]
+0.5,-2,0.5,3 & 0,0,25,2.5 | 0,-2.5,1.5,4 & 0,-0.5,25,3
+
+[NPC L Foot [Lft ]]
+-0.5,-3,1,2.5 & 0,2,11,2.5 | -0.5,-3,1,2.5 & 0,2,11,2.5
+[NPC R Foot [Rft ]]
+0.5,-3,1,2.5 & 0,2,11,2.5 | 0.5,-3,1,2.5 & 0,2,11,2.5
+
+[NPC L Hand [LHnd]]
+-0.75,-0.5,-0.5,2.25 | -0.75,-0.5,-0.5,2.25
+-0.75,-1,5,3 | -0.75,-1,5,3
+[NPC R Hand [RHnd]]
+0.75,-0.5,-0.5,2.25 | 0.75,-0.5,-0.5,2.25
+0.75,-1,5,3 | 0.75,-1,5,3
+
+[NPC L Finger02 [LF02]]
+0,0,1,1.3 | 0,0,1,1.3
+[NPC R Finger02 [RF02]]
+0,0,1,1.3 | 0,0,1,1.3
+[NPC L Finger12 [LF12]]
+0,0,1.4,1.1 | 0,0,1.4,1.1
+[NPC R Finger12 [RF12]]
+0,0,1.4,1.1 | 0,0,1.4,1.1
+[NPC L Finger22 [LF22]]
+0,0,1.3,1.1 | 0,0,1.3,1.1
+[NPC R Finger22 [RF22]]
+0,0,1.3,1.1 | 0,0,1.3,1.1
+[NPC L Finger32 [LF32]]
+0,0.0,1,1.0 | 0,0.0,1,1.0
+[NPC R Finger32 [RF32]]
+0,0.0,1,1.0 | 0,0.0,1,1.0
+[NPC L Finger42 [LF42]]
+0,0,1,1.0 | 0,0,1,1.0
+[NPC R Finger42 [RF42]]
+0,0,1,1.0 | 0,0,1,1.0
+
+[NPC Genitals01 [Gen01]]
+0,0,0,1.75 & 0,7.5,0,1.5 | 0,0,0,1.75 & 0,7.5,0,1.5
+
+[NPC L Thigh [LThg]]
+0.5,0,11,6 & -0.5,0.5,30,4 | 0.5,0,11,6.3 & -0.5,0.5,30,4
+[NPC R Thigh [RThg]]
+-0.5,0,11,6 & 0.5,0.5,30,4 | -0.5,0,11,6.3 & 0.5,0.5,30,4
+
+[NPC L UpperArm [LUar]]
+-1.75,1,1,3.5 & -0.5,0.5,16,2.8 | -1.75,1,1,3.5 & -0.5,0.5,16,2.8
+[NPC R UpperArm [RUar]]
+1.75,1,1,3.5 & 0.5,0.5,16,2.8 | 1.75,1,1,3.5 & 0.5,0.5,16,2.8
+
+[NPC L Forearm [LLar]]
+0,1.5,-1,2.8 & 0,0.75,11.5,2.25 | 0,1.5,-1,2.8 & 0,0.75,11.5,2.25
+[NPC R Forearm [RLar]]
+0,1.5,-1,2.8 & 0,0.75,11.5,2.25 | 0,1.5,-1,2.8 & 0,0.75,11.5,2.25
+

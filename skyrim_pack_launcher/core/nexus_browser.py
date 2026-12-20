@@ -267,44 +267,72 @@ class NexusBrowser:
             return False
 
     def _click_download_button(self, text: str, max_attempts: int = 15) -> bool:
-        js = """
-            var target = arguments[0].toLowerCase();
-            var found = [];
-            function collect(root) {
-                var els = root.querySelectorAll('a, button, div, span, input[type="button"], input[type="submit"]');
-                for (var i = 0; i < els.length; i++) {
-                    var el = els[i];
-                    var t = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
-                    if (t === target || t.indexOf(target) >= 0) found.push(el);
+        """Localiza un boton por texto con JS y pulsa con WebElement.click() nativo."""
+        if self._driver is None or not text.strip():
+            return False
+
+        js_find = r"""
+            const norm = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            const target = norm(arguments[0]);
+            const fileId = new URL(location.href).searchParams.get('file_id');
+            const candidates = [];
+            const selector = 'button, a[href], [role="button"], input[type="button"], input[type="submit"]';
+
+            function locate(root) {
+                for (const el of root.querySelectorAll(selector)) {
+                    if (el.matches(':disabled') ||
+                        el.closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]')) continue;
+                    const rect = el.getBoundingClientRect();
+                    const style = getComputedStyle(el);
+                    if (rect.width <= 0 || rect.height <= 0 || style.visibility !== 'visible' ||
+                        style.pointerEvents === 'none' || Number(style.opacity) === 0) continue;
+
+                    const names = [el.innerText, el.getAttribute('aria-label'), el.getAttribute('title')];
+                    if (el.tagName === 'INPUT') names.push(el.value);
+                    const labels = names.map(norm);
+                    const exact = labels.includes(target);
+                    if (!exact && (target === 'manual' ||
+                        !labels.some(s => s.startsWith(target + ' ')))) continue;
+
+                    const row = el.closest('[data-file-id], [data-fileid]');
+                    const rowId = row && (row.getAttribute('data-file-id') || row.getAttribute('data-fileid'));
+                    let linkId = null;
+                    if (el.hasAttribute('href')) {
+                        try {
+                            linkId = new URL(el.getAttribute('href'), document.baseURI).searchParams.get('file_id');
+                        } catch (_) { continue; }
+                    }
+                    if (fileId && ((rowId && rowId !== fileId) || (linkId && linkId !== fileId))) continue;
+                    const scoped = !!fileId && (rowId === fileId || linkId === fileId);
+                    const score = (scoped ? 4 : 0) + (exact ? 2 : 0) +
+                                  (el.matches('button, a[href], input') ? 1 : 0);
+                    candidates.push({el, score});
                 }
-                var ch = root.querySelectorAll('*');
-                for (var i = 0; i < ch.length; i++) {
-                    if (ch[i].shadowRoot) collect(ch[i].shadowRoot);
+                for (const host of root.querySelectorAll('*')) {
+                    if (host.shadowRoot) locate(host.shadowRoot);
                 }
             }
-            collect(document);
-            for (var i = 0; i < found.length; i++) {
-                var el = found[i];
-                var r = el.getBoundingClientRect();
-                if (r.width > 0 && r.height > 0) {
-                    el.scrollIntoView({block: 'center'});
-                    el.click();
-                    return 'clicked';
-                }
-            }
-            if (found.length > 0) {
-                found[0].click();
-                return 'clicked-hidden';
-            }
-            return 'not-found';
+
+            locate(document);
+            candidates.sort((a, b) => b.score - a.score);
+            if (!candidates.length) return null;
+            if (candidates.length > 1 && candidates[0].score === candidates[1].score) return null;
+            return candidates[0].el;
         """
         for attempt in range(max_attempts):
             try:
-                result = self._driver.execute_script(js, text)
-                if result and result.startswith("clicked"):
-                    self._status(f"Click en {text.title()}")
-                    return True
-            except Exception:
-                pass
-            time.sleep(1)
+                element = self._driver.execute_script(js_find, text)
+                if element is not None and element.is_displayed() and element.is_enabled():
+                    element.click()
+                else:
+                    element = None
+            except Exception as exc:
+                log.warning("Nexus: %s, intento %d/%d (%s)",
+                            text, attempt + 1, max_attempts, type(exc).__name__)
+                element = None
+            if element is not None:
+                self._status(f"Click en {text.title()}")
+                return True
+            if attempt + 1 < max_attempts:
+                time.sleep(1)
         return False

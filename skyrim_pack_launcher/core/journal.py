@@ -75,9 +75,13 @@ class Journal:
             return None
         rel = data_path.replace("\\", "/")
         dst = self.backup_dir / rel
+        n = 1
+        while dst.exists():
+            dst = self.backup_dir / f"{rel}.{n}"
+            n += 1
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(str(src), str(dst))
-        return rel
+        return dst.relative_to(self.backup_dir).as_posix()
 
     def save(self) -> None:
         self.ensure_dirs()
@@ -120,6 +124,13 @@ class Journal:
 
     def is_complete(self) -> bool:
         return self.completed is not None
+
+    def clear(self) -> None:
+        self.entries.clear()
+        if self.journal_path.is_file():
+            self.journal_path.unlink()
+        if self.backup_dir.is_dir():
+            shutil.rmtree(self.backup_dir, ignore_errors=True)
 
     def created_paths(self) -> set[str]:
         return {e.data_path for e in self.entries if e.op == "created"}

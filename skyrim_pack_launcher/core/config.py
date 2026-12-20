@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 
@@ -20,6 +20,7 @@ class SourceArchive:
     label: str
     nexus_url: str
     asset_count: int
+    optional: bool = False
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,22 @@ class PackManifest:
     def assets_for_source(self, mod_id: int, file_id: int) -> list[Asset]:
         return self._assets_by_source.get((mod_id, file_id), [])
 
+    def subset(self, sources: list[SourceArchive]) -> PackManifest:
+        keys = {(s.nexus_mod_id, s.nexus_file_id) for s in sources}
+        assets = [a for a in self.assets if a.source_key in keys]
+        return replace(
+            self, sources=list(sources), assets=assets,
+            asset_count=len(assets), archive_count=len(sources),
+            mod_count=len({s.nexus_mod_id for s in sources}),
+        )
+
+    def core(self) -> PackManifest:
+        """Pack base sin los mods opcionales (cuerpos)."""
+        return self.subset([s for s in self.sources if not s.optional])
+
+    def optional_sources(self) -> list[SourceArchive]:
+        return [s for s in self.sources if s.optional]
+
     def archive_by_sha256(self, sha: str) -> SourceArchive | None:
         sha_upper = sha.upper()
         for s in self.sources:
@@ -86,6 +103,7 @@ def load_lock(lock_path: Path) -> PackManifest:
             label=s["label"],
             nexus_url=s["nexus_url"],
             asset_count=s["asset_count"],
+            optional=bool(s.get("optional", False)),
         ))
 
     manifest = PackManifest(

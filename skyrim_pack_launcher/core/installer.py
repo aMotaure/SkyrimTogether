@@ -109,7 +109,7 @@ def install_pack(
             "Skyrim o Together están en ejecución. Ciérralos primero."
         )
 
-    journal = Journal.create(data_dir.parent)
+    journal = Journal.load(data_dir.parent) or Journal.create(data_dir.parent)
     errors: list[tuple[Asset, str]] = []
     installed = 0
     total = manifest.asset_count
