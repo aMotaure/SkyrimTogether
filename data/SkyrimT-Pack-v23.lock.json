@@ -6,11 +6,11 @@
   "recorded_game_exe_version": "1.7.104.0",
   "mod_count": 66,
   "archive_count": 69,
-  "asset_count": 9072,
-  "installed_bytes": 21395015879,
+  "asset_count": 9074,
+  "installed_bytes": 21406200999,
   "download_bytes": 17797110404.0,
   "asset_manifest": "SkyrimT-Assets-v23.csv",
-  "asset_manifest_sha256": "F6455FEA6AD8D6C9A1CAD6322B4A29243956B23E2906A106E2E7171774293863",
+  "asset_manifest_sha256": "3A9A3CD62CE3C2DA204083D1BB11BB9A46AF1A0CF9235F8F0777D1EBA1E7102E",
   "allowed_extensions": [
     ".dds",
     ".nif",
@@ -687,7 +687,7 @@
       "archive_size": 43941739,
       "label": "HIMBO V5 Core (Nevernude)",
       "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/46311?tab=files&file_id=728973",
-      "asset_count": 24,
+      "asset_count": 26,
       "optional": true
     },
     {

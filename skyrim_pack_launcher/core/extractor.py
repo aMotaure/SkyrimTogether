@@ -28,6 +28,64 @@ def _setup_unrar():
 _setup_unrar()
 
 
+def _run_extract_tool(cmd: list[str]) -> str | None:
+    """Ejecuta un extractor externo. Devuelve None si fue bien, o el error."""
+    import subprocess
+    try:
+        r = subprocess.run(
+            cmd, capture_output=True, timeout=900,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        return str(e)
+    if r.returncode == 0:
+        return None
+    return (r.stderr or r.stdout).decode(errors="replace").strip()[-300:] or f"codigo {r.returncode}"
+
+
+def extract_all(archive_path: Path, dest: Path) -> None:
+    """Extrae un archivo entero (zip/7z/rar).
+
+    py7zr no soporta el filtro BCJ2 (lo usa el 7z de SKSE): si falla se usa
+    el tar.exe que trae Windows 10/11 (libarchive) y, si no, 7-Zip instalado.
+    """
+    dest.mkdir(parents=True, exist_ok=True)
+    ext = archive_path.suffix.lower()
+    if ext == ".zip":
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            zf.extractall(dest)
+        return
+    first_error = ""
+    if ext == ".7z":
+        try:
+            import py7zr
+            with py7zr.SevenZipFile(str(archive_path), "r") as sz:
+                sz.extractall(str(dest))
+            return
+        except Exception as e:
+            first_error = str(e)
+            log.info(f"EXTRACT: py7zr no puede con {archive_path.name} ({e}); probando tar.exe")
+    windir = os.environ.get("SystemRoot", r"C:\Windows")
+    tools = [
+        [os.path.join(windir, "System32", "tar.exe"), "-xf", str(archive_path), "-C", str(dest)],
+    ]
+    for pf in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+        if pf:
+            tools.append([os.path.join(pf, "7-Zip", "7z.exe"), "x", "-y", f"-o{dest}", str(archive_path)])
+    errors = [first_error] if first_error else []
+    for cmd in tools:
+        if not os.path.isfile(cmd[0]):
+            continue
+        err = _run_extract_tool(cmd)
+        if err is None:
+            log.info(f"EXTRACT: {archive_path.name} extraido con {os.path.basename(cmd[0])}")
+            return
+        errors.append(f"{os.path.basename(cmd[0])}: {err}")
+    raise RuntimeError(
+        f"No se pudo extraer {archive_path.name}. " + " | ".join(errors)
+    )
+
+
 def _normalize(name: str) -> str:
     return name.replace("/", "\\")
 

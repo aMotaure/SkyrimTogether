@@ -16,7 +16,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.5.2"
+LAUNCHER_VERSION = "1.5.3"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -33,6 +33,7 @@ from PIL import Image, ImageTk, ImageDraw
 
 from .core.config import load_pack, PackManifest
 from .core.detector import detect_skyrim, GameInfo
+from .core.extractor import extract_all
 from .core.hasher import sha256_file
 from .core.importer import scan_downloads, scan_multiple_folders
 from .core.installer import (
@@ -109,6 +110,7 @@ TOGETHER_COMPONENTS = [
         "check_file": "cbp",
         "check_in": "data_skse",
         "optional": True,
+        "local_install": True,
     },
 ]
 
@@ -397,18 +399,28 @@ class LauncherApp:
         full = self.full_manifest
         if not full or not self.game_info:
             return self.manifest
-        optional_paths = {
-            a.data_path.lower()
-            for s in full.optional_sources()
-            for a in full.assets_for_source(s.nexus_mod_id, s.nexus_file_id)
-        }
+        optional_paths: dict[str, set[str]] = {}
+        for s in full.optional_sources():
+            for a in full.assets_for_source(s.nexus_mod_id, s.nexus_file_id):
+                optional_paths.setdefault(a.data_path.lower(), set()).add(
+                    (a.size_bytes, a.sha256.lower()))
         data = self.game_info.data_dir
         skip = set()
         for a in self.manifest.assets:
-            if a.data_path.lower() not in optional_paths:
+            opts = optional_paths.get(a.data_path.lower())
+            if not opts:
                 continue
             target = data / a.data_path
-            if target.is_file() and target.stat().st_size != a.size_bytes:
+            if not target.is_file():
+                continue
+            size = target.stat().st_size
+            if size == a.size_bytes:
+                # Mismo tamaño que el del pack base: mirar el hash para saber
+                # si es el del cuerpo opcional (no se debe "reparar")
+                if any(sz == size for sz, _ in opts) and \
+                        (size, sha256_file(target).lower()) in opts:
+                    skip.add(id(a))
+            else:
                 skip.add(id(a))
         if not skip:
             return self.manifest
@@ -1001,12 +1013,20 @@ class LauncherApp:
                     row, text=f"  {miss_icon} {comp['name']}",
                     font=(F_UI, 9), fg=miss_color, bg=PAL["bg"],
                 ).pack(side="left")
-                tk.Button(
-                    row, text="Descargar →",
-                    font=(F_UI, 8), fg=PAL["primary"], bg=PAL["bg"],
-                    bd=0, cursor="hand2",
-                    command=lambda url=comp["url"]: self._open_url(url),
-                ).pack(side="left", padx=(8, 0))
+                if comp.get("local_install") and self._find_cbpc_archive():
+                    tk.Button(
+                        row, text="Instalar (ya descargado)",
+                        font=(F_UI, 8, "bold"), fg=PAL["bg"], bg=PAL["success"],
+                        bd=0, cursor="hand2", padx=4,
+                        command=self._cmd_install_cbpc,
+                    ).pack(side="left", padx=(8, 0))
+                else:
+                    tk.Button(
+                        row, text="Descargar →",
+                        font=(F_UI, 8), fg=PAL["primary"], bg=PAL["bg"],
+                        bd=0, cursor="hand2",
+                        command=lambda url=comp["url"]: self._open_url(url),
+                    ).pack(side="left", padx=(8, 0))
 
         tk.Label(
             box, text="",
@@ -1038,6 +1058,81 @@ class LauncherApp:
                     for f in skse.iterdir() if f.is_file()
                 )
         return False
+
+    def _find_cbpc_archive(self) -> Path | None:
+        """Busca el archivo de CBPC (Nexus 21224) en las carpetas de descargas."""
+        found: list[Path] = []
+        for d in self._search_folders():
+            for f in d.iterdir():
+                n = f.name.lower()
+                if f.is_file() and f.suffix.lower() in (".7z", ".zip", ".rar") and (
+                    "21224" in n or n.startswith("cbpc")
+                ):
+                    found.append(f)
+        return max(found, key=lambda p: p.stat().st_mtime) if found else None
+
+    def _game_runtime_folder(self) -> str | None:
+        """Carpeta del FOMOD de CBPC para este juego, p.ej. 'SSE 1.7.104'."""
+        gd = self.game_info.game_dir
+        for f in gd.glob("skse64_*.dll"):
+            parts = f.stem.split("_")[1:]
+            if len(parts) == 3 and all(p.isdigit() for p in parts):
+                store = "GOG" if (gd / "Galaxy64.dll").is_file() else "SSE"
+                return f"{store} {'.'.join(parts)}"
+        return None
+
+    def _install_cbpc_from_archive(self, archive: Path) -> str | None:
+        """Instala cbp.dll de la version correcta. Devuelve None o el error."""
+        runtime = self._game_runtime_folder()
+        if not runtime:
+            return "No se encuentra SKSE instalado (instala Together primero)."
+        tmp = self.game_info.game_dir / LAUNCHER_DIR / "cbpc_tmp"
+        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            extract_all(archive, tmp)
+            dll = next(
+                (f for f in tmp.rglob("cbp.dll") if f.parent.name.lower() == runtime.lower()),
+                None,
+            )
+            if dll is None:
+                return f"Este CBPC no trae version para tu juego ({runtime})."
+            plugins = self.game_info.data_dir / "SKSE" / "Plugins"
+            plugins.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dll, plugins / "cbp.dll")
+            log.info(f"CBPC: instalado cbp.dll ({runtime}) desde {archive.name}")
+        except Exception as e:
+            log.exception("CBPC: error instalando")
+            return str(e)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self._install_cbpc_configs()
+        return None
+
+    def _cmd_install_cbpc(self) -> None:
+        archive = self._find_cbpc_archive()
+        if not archive:
+            messagebox.showinfo(
+                "CBPC",
+                "No encuentro el archivo de CBPC en Descargas.\n"
+                "Descargalo desde Nexus (boton Descargar) y pulsa de nuevo.",
+                parent=self.root,
+            )
+            return
+        if is_game_process_running():
+            messagebox.showwarning("Juego abierto", "Cierra Skyrim y Together antes de instalar.")
+            return
+        err = self._install_cbpc_from_archive(archive)
+        if err:
+            messagebox.showwarning("CBPC", f"No se pudo instalar CBPC:\n{err}", parent=self.root)
+        else:
+            messagebox.showinfo(
+                "CBPC", "Fisicas CBPC instaladas con la configuracion del server.",
+                parent=self.root,
+            )
+        self._build_status_display()
+        self._update_play_button()
+        if hasattr(self, "together_list_frame"):
+            self._refresh_together_list()
 
     def _install_cbpc_configs(self) -> None:
         """Si CBPC esta instalado, copia las configs de fisica incluidas."""
@@ -1203,6 +1298,13 @@ class LauncherApp:
                 bd=0, cursor="hand2",
                 command=lambda url=comp["url"]: self._open_url(url),
             ).pack(side="right")
+            if comp.get("local_install") and self._find_cbpc_archive():
+                tk.Button(
+                    top, text=" Instalar (ya descargado) ",
+                    font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["success"],
+                    bd=0, cursor="hand2",
+                    command=self._cmd_install_cbpc,
+                ).pack(side="right", padx=(0, 6))
 
         tk.Label(
             card, text=comp["desc"],
@@ -1364,9 +1466,10 @@ class LauncherApp:
         bottom.pack(fill="x", pady=(4, 0))
 
         tk.Button(
-            bottom, text="  Verificar  ",
-            font=(F_UI, 8), fg=PAL["muted"], bg=PAL["bg"],
-            bd=0, cursor="hand2", padx=6, pady=2,
+            bottom, text="  VERIFICAR / REPARAR  ",
+            font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["primary"],
+            activeforeground=PAL["bg"], activebackground=PAL["success"],
+            bd=0, cursor="hand2", padx=8, pady=4,
             command=self._cmd_verify,
         ).pack(side="left")
 
@@ -2121,6 +2224,13 @@ class LauncherApp:
         """Re-detecta todo y actualiza la interfaz."""
         self._auto_detect()
         self._detect_pack()
+        cbpc_msg = ""
+        cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
+        if self.game_info and not self._check_component(cbpc) and not is_game_process_running():
+            archive = self._find_cbpc_archive()
+            if archive:
+                err = self._install_cbpc_from_archive(archive)
+                cbpc_msg = " · CBPC instalado" if not err else f" · CBPC: {err}"
         self._install_cbpc_configs()
         self._build_status_display()
         self._update_play_button()
@@ -2134,7 +2244,7 @@ class LauncherApp:
         if self._detect_pack_installed():
             parts.append("Pack grafico OK")
         summary = " · ".join(parts) if parts else "Nada detectado"
-        self._toast(f"Deteccion: {summary}", 4000)
+        self._toast(f"Deteccion: {summary}{cbpc_msg}", 5000)
 
     def _show_install_phase(self, text: str, color: str = "") -> None:
         color = color or PAL["muted"]
@@ -2620,70 +2730,103 @@ class LauncherApp:
         self._run_threaded(self._do_verify)
 
     def _do_verify(self) -> None:
-        self._log("Verificando archivos...")
-        result = verify_pack(
-            self._verify_manifest(), self.game_info.data_dir,
-            progress_cb=lambda c, t: self._set_progress(c, t),
-        )
-        self._log(
-            f"  OK: {len(result.ok)}  Faltantes: {len(result.missing)}  "
-            f"Corruptos: {len(result.corrupted)}"
-        )
-        if result.is_clean:
-            self._log("Todos los archivos verificados correctamente.")
-            self.root.after(0, lambda: self.lbl_pack_state.configure(
-                text="✔ Verificado OK", fg=PAL["success"]
-            ))
-        else:
-            self._log(
-                f"{len(result.missing) + len(result.corrupted)} "
-                "archivos necesitan reparacion."
+        """Comprueba Together + pack y muestra que falta, mod a mod."""
+        try:
+            self._set_progress(0, 1, "Verificando archivos instalados…",
+                               phase="Verificando", count="")
+            vr = verify_pack(
+                self._verify_manifest(), self.game_info.data_dir,
+                progress_cb=lambda c, t: self._set_progress(c, t, f"Verificando: {c}/{t}"),
             )
+            found: dict = {}
+            unverified: set[tuple[int, int]] = set()
+            if not vr.is_clean:
+                self._set_progress(0, 1, "Buscando archivos descargados…")
+                found = scan_multiple_folders(
+                    self._search_folders(), self.manifest, unverified=unverified,
+                )
+            log.info(f"VERIFY: ok={len(vr.ok)} faltan={len(vr.missing)} "
+                     f"danados={len(vr.corrupted)} errores={len(vr.errors)}")
+        except Exception as e:
+            log.exception("VERIFY: error")
+            msg = f"{type(e).__name__}: {e}"
+            self.root.after(0, lambda: messagebox.showerror("Verificar", msg, parent=self.root))
+            self._reset_progress()
+            return
         self._reset_progress()
+        self.root.after(0, lambda: self._show_verify_report(vr, found, unverified))
+
+    def _show_verify_report(self, vr, found: dict, unverified: set) -> None:
+        lines: list[str] = []
+        comps_bad = [c["name"] for c in TOGETHER_COMPONENTS
+                     if not c.get("optional") and not self._check_component(c)]
+        if comps_bad:
+            lines.append("Together — falta instalar:")
+            lines += [f"  ✖ {n}" for n in comps_bad]
+            lines.append("  → Pestaña TOGETHER: INSTALAR / ACTUALIZAR TOGETHER")
+            lines.append("")
+        cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
+        if not self._check_component(cbpc):
+            lines.append("Opcional: físicas CBPC no instaladas.")
+            lines.append("")
+
+        bad_assets = list(vr.missing) + [a for a, _ in vr.corrupted]
+        by_mod: dict[int, int] = {}
+        for a in bad_assets:
+            by_mod[a.nexus_mod_id] = by_mod.get(a.nexus_mod_id, 0) + 1
+        have = {k[0] for k in found}
+        repairable = [m for m in by_mod if m in have]
+        if by_mod:
+            lines.append(f"Mods gráficos — {len(bad_assets)} archivos faltan o están dañados:")
+            for mod_id, n in sorted(by_mod.items(), key=lambda kv: -kv[1])[:14]:
+                state = "descargado, se puede reparar" if mod_id in have else "FALTA DESCARGARLO"
+                lines.append(f"  · {get_mod_info(mod_id).name}: {n} ({state})")
+            if len(by_mod) > 14:
+                lines.append(f"  … y {len(by_mod) - 14} mods más")
+        else:
+            lines.append(f"Mods gráficos: {len(vr.ok)} archivos OK.")
+
+        if not comps_bad and not by_mod:
+            self.lbl_pack_state.configure(text="✔ Verificado OK", fg=PAL["success"])
+            messagebox.showinfo("Verificar", "Todo correcto.\n\n" + "\n".join(lines),
+                                parent=self.root)
+            return
+        if repairable:
+            lines.append("")
+            lines.append(f"¿Reparar ahora {len(repairable)} mods con los archivos descargados?")
+            if messagebox.askyesno("Verificar / Reparar", "\n".join(lines), parent=self.root):
+                self._run_threaded(self._do_repair, vr, found, unverified)
+            return
+        if by_mod:
+            lines.append("")
+            lines.append("Descarga los mods marcados con DESCARGAR y vuelve a pulsar.")
+        messagebox.showwarning("Verificar / Reparar", "\n".join(lines), parent=self.root)
 
     # -- Pack: reparar --
 
-    def _cmd_repair(self) -> None:
-        if not self._check_ready():
-            return
-        self.downloads_path = self._pack_dir
-        self._run_threaded(self._do_repair)
-
-    def _do_repair(self) -> None:
-        self.root.after(0, lambda: self._set_progress(0, 1, "Verificando archivos instalados..."))
-        vr = verify_pack(
-            self._verify_manifest(), self.game_info.data_dir,
-            progress_cb=lambda c, t: self._set_progress(c, t, f"Verificando: {c}/{t}"),
-        )
-        n_bad = len(vr.missing) + len(vr.corrupted)
-        if vr.is_clean:
-            self.root.after(0, lambda: messagebox.showinfo(
-                "Reparar", f"Todo OK — {self.manifest.asset_count} archivos verificados, 0 problemas.",
-                parent=self.root,
-            ))
+    def _do_repair(self, vr, found: dict, unverified: set) -> None:
+        self.archives.update(found)
+        # Solo lo que tiene archivo descargado; lo demas ya se ha avisado
+        vr.missing = [a for a in vr.missing if a.source_key in self.archives]
+        vr.corrupted = [(a, h) for a, h in vr.corrupted if a.source_key in self.archives]
+        staging = self.game_info.game_dir / LAUNCHER_DIR / "staging"
+        try:
+            repaired, errors = repair_pack(
+                self.manifest, self.game_info.data_dir,
+                self.archives, staging, vr, self.journal,
+                progress_cb=lambda c, t: self._set_progress(c, t, f"Reparando: {c}/{t}"),
+                unverified=unverified if unverified else None,
+            )
+        except Exception as e:
+            log.exception("REPAIR: error")
+            msg = f"{type(e).__name__}: {e}"
+            self.root.after(0, lambda: messagebox.showerror("Reparar", msg, parent=self.root))
             self._reset_progress()
             return
-
-        self.root.after(0, lambda: self._set_progress(0, 1, f"Encontrados {n_bad} problemas, buscando archivos..."))
-        search_folders = []
-        seen = set()
-        for f in [self._pack_dir, self.downloads_path, Path.home() / "Downloads"]:
-            key = str(f).lower()
-            if key not in seen and f.is_dir():
-                seen.add(key)
-                search_folders.append(f)
-        unverified: set[tuple[int, int]] = set()
-        found = scan_multiple_folders(search_folders, self.manifest, unverified=unverified)
-        self.archives.update(found)
-
-        staging = self.game_info.game_dir / LAUNCHER_DIR / "staging"
-        repaired, errors = repair_pack(
-            self.manifest, self.game_info.data_dir,
-            self.archives, staging, vr, self.journal,
-            progress_cb=lambda c, t: self._set_progress(c, t, f"Reparando: {c}/{t}"),
-            unverified=unverified if unverified else None,
-        )
+        finally:
+            shutil.rmtree(str(staging), ignore_errors=True)
         self._reset_progress()
+        self.root.after(0, self._refresh_status)
         if errors:
             msgs = "\n".join(f"  {a.data_path}: {r}" for a, r in errors[:8])
             self.root.after(0, lambda: messagebox.showwarning(
@@ -3048,9 +3191,7 @@ class LauncherApp:
 
                 self._set_progress(55, 100, "Extrayendo paquete...")
                 if is_7z:
-                    import py7zr
-                    with py7zr.SevenZipFile(zip_path, 'r') as sz:
-                        sz.extractall(tbb_dir)
+                    extract_all(zip_path, tbb_dir)
                 else:
                     with zipfile.ZipFile(zip_path, 'r') as zf:
                         members = zf.namelist()
@@ -3070,14 +3211,7 @@ class LauncherApp:
             errors = []
 
             def _extract_archive(archive_path: Path, dest: Path) -> None:
-                ext = archive_path.suffix.lower()
-                if ext == ".7z":
-                    import py7zr
-                    with py7zr.SevenZipFile(archive_path, 'r') as sz:
-                        sz.extractall(dest)
-                else:
-                    with zipfile.ZipFile(archive_path, 'r') as zf:
-                        zf.extractall(dest)
+                extract_all(archive_path, dest)
 
             all_zips = list(tbb_dir.rglob("*.zip")) + list(tbb_dir.rglob("*.7z"))
             all_files = list(tbb_dir.rglob("*"))
