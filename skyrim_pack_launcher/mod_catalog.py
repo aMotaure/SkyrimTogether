@@ -381,6 +381,11 @@ CATALOG: dict[int, ModInfo] = {
         "Ropa y armaduras adaptadas al cuerpo femenino.",
         "Cuerpos (opcional)",
     ),
+    43773: ModInfo(
+        "Legacy UUNP (piel de la ropa de mujer)",
+        "Hace que la piel siga al cuerpo en trajes, guantes y botas.",
+        "Cuerpos (opcional)",
+    ),
     201: ModInfo(
         "BodySlide (generador de cuerpos)",
         "El launcher lo usa para crear los cuerpos del server. No se instala en Skyrim.",

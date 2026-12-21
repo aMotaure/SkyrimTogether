@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -154,25 +155,23 @@ def _create_mini_manifest_and_archive(
 @test("Parseo de lock.json y CSV")
 def test_parse():
     m = load_pack(LOCK, CSV)
-    assert m.mod_count == 63, f"mods: {m.mod_count}"
-    assert m.archive_count == 65, f"archives: {m.archive_count}"
-    assert m.asset_count == 7579, f"assets: {len(m.assets)}"
-    assert len(m.sources) == 65
-    assert len(m.assets) == 7579
+    assert m.mod_count == len({x.nexus_mod_id for x in m.sources}) == 70, f"mods: {m.mod_count}"
+    assert m.archive_count == len(m.sources) == 73, f"archives: {m.archive_count}"
+    assert m.asset_count == len(m.assets) == 9074, f"assets: {len(m.assets)}"
+    core = m.core()
+    assert (core.mod_count, core.archive_count, core.asset_count) == (63, 65, 7588)
 
     ext_count: dict[str, int] = {}
     for a in m.assets:
         e = os.path.splitext(a.data_path)[1].lower()
         ext_count[e] = ext_count.get(e, 0) + 1
-    assert ext_count[".dds"] == 5183, f"dds: {ext_count.get('.dds')}"
-    assert ext_count[".nif"] == 2177, f"nif: {ext_count.get('.nif')}"
-    assert ext_count[".tri"] == 219, f"tri: {ext_count.get('.tri')}"
+    assert ext_count == {".dds": 5200, ".nif": 3163, ".tri": 711}, ext_count
 
     for a in m.assets:
         e = os.path.splitext(a.data_path)[1].lower()
         assert e in ALLOWED_EXTENSIONS, f"extensión no permitida: {e}"
 
-    print(f"  63 mods, 65 archivos, 7579 assets, extensiones OK")
+    print("  70 mods, 73 archivos, 9074 assets (63/65/7588 sin cuerpos), extensiones OK")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -213,13 +212,20 @@ def test_safety():
 # TEST 3: Verificación de 7579 hashes contra instalación real
 # ═══════════════════════════════════════════════════════════
 
-@test("Verificación de 7579 hashes en Data real")
+@test("Verificación de los hashes del pack base en Data real")
 def test_verify_real():
     if not REAL_DATA.is_dir():
         print(f"  Data real no disponible: {REAL_DATA}")
         return "SKIP"
 
-    m = load_pack(LOCK, CSV)
+    full = load_pack(LOCK, CSV)
+    # Las rutas que sustituyen los cuerpos opcionales no son del pack base
+    recipe = json.loads((DATA / "SkyrimT-Bodies.json").read_text(encoding="utf-8"))
+    bodies = set(recipe["files"]) | {
+        a.data_path.lower() for s in full.optional_sources()
+        for a in full.assets_for_source(s.nexus_mod_id, s.nexus_file_id)}
+    m = full.core()
+    m.assets = [a for a in m.assets if a.data_path.lower() not in bodies]
     t0 = time.time()
     result = verify_pack(m, REAL_DATA, progress_cb=lambda c, t: (
         print(f"\r  Verificando: {c}/{t} ({c*100//t}%)", end="", flush=True)
@@ -237,7 +243,7 @@ def test_verify_real():
         f"Verificación falló: {len(result.missing)} faltantes, "
         f"{len(result.corrupted)} corruptos, {len(result.errors)} errores"
     )
-    assert len(result.ok) == 7579
+    assert len(result.ok) == len(m.assets) > 7000
     print(f"  [OK] Los 7579 hashes coinciden")
 
 

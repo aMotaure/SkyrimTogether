@@ -32,6 +32,12 @@
  },
  "tool_trees": [
   {
+   "nexus_mod_id": 43773,
+   "nexus_file_id": 176674,
+   "prefix": "CalienteTools/BodySlide/ShapeData",
+   "into": "BodySlide/ShapeData"
+  },
+  {
    "nexus_mod_id": 201,
    "nexus_file_id": 842905,
    "prefix": "CalienteTools"
@@ -57,6 +63,66 @@
    "prefix": "Core/CalienteTools"
   }
  ],
+ "nude": {
+  "group": "BHUNP 3BBB",
+  "base_preset": "BHUNP - 7B Bombshell",
+  "preset": "SpanishWorld desnuda",
+  "zaps": [
+   "No Bra",
+   "No Panty",
+   "No Belly Ring"
+  ],
+  "files": {
+   "meshes\\actors\\character\\character assets\\femalebody_0.nif": 2308994,
+   "meshes\\actors\\character\\character assets\\femalebody_1.nif": 2308994
+  }
+ },
+ "outdated": {
+  "meshes\\armor\\bandit\\body2f_0.nif": "524BDE6903BAC7BB622C1916466982B97AA7E43347A941F4388FD9A37AA992B4",
+  "meshes\\armor\\bandit\\body2f_1.nif": "C79D564BD011B095C8DFED981B09C424ACAA595D8CA6AAF9B63B67C5FBE7D128",
+  "meshes\\armor\\draugr\\draugrarmorfemale_0.nif": "8BC15863A83A4BEA2385F704F97FFA59B23ADE557F1A4981068AAB2FF07D2B44",
+  "meshes\\armor\\draugr\\draugrarmorfemale_1.nif": "C667F2AEF68F7BBC19D344CAAABD2677CC019EA9AC10EE0FC1DE88CE500C208C",
+  "meshes\\armor\\falmer\\falmerbootsf_0.nif": "4522099070A0CA5B2582E7C3EC0BB6E18B06C59B7F8131CB9431C05C896295E3",
+  "meshes\\armor\\falmer\\falmerbootsf_1.nif": "6F295A7476D1D20227C38A377FC8DDF38AB151B90E795631D39C40F3B9770E25",
+  "meshes\\armor\\falmer\\falmergauntletsf_0.nif": "A02A5CB42E781F85880A35A687505501025AE4C67BF675435884CB998D84EDBD",
+  "meshes\\armor\\falmer\\falmergauntletsf_1.nif": "859C1D3A821A8519564FB2065CDF9DD10D264C5204ABE45C850C6CABF4D0AAC8",
+  "meshes\\armor\\hide\\f\\gauntletsheavy_0.nif": "6739E21C9D6061D2E9EFCA26E50CD80168786CD0071C44EEA2AEE6C377520DE5",
+  "meshes\\armor\\hide\\f\\gauntletsheavy_1.nif": "4A6482D796EE3CBEA99154855E737F7DC4A64C3C57576FA316F9A321DA45EA83",
+  "meshes\\armor\\hide\\f\\gauntletslight_0.nif": "3D3C57387E8C9E6E1981915E199C3C735208D12BC6D8A57B1EAAABBC12C02354",
+  "meshes\\armor\\hide\\f\\gauntletslight_1.nif": "CE2FBF795ABF708E84DAD30DDADFBB78084755C78C5639295E3F5E8803B1F5DC",
+  "meshes\\armor\\imperial\\f\\gauntletsheavy_0.nif": "9F36F3DC8B6AAC4540AF2ED6EB0A0F61EF858A3EBB9B0152010AB3E744EE5139",
+  "meshes\\armor\\imperial\\f\\gauntletsheavy_1.nif": "B0B5F88B0DD77415F229331D1EC15A62D69C5BF64829595DA45DA15BBC8E5AD9",
+  "meshes\\armor\\imperial\\f\\gauntletslight_0.nif": "77A8C4BD5D8E0D3E2134CC48618A3B7820BF2AA08CE29A9D1E884EB6A4981A69",
+  "meshes\\armor\\imperial\\f\\gauntletslight_1.nif": "EA7442513C9A9F4BA1F5220E118FB83FCB53309A8F3D029970DBB803A69E17A4",
+  "meshes\\armor\\nightingale\\f\\gauntlets_0.nif": "29532608443501015F97871658FBB803A6384E2954C1D6350E68DA05E2285700",
+  "meshes\\armor\\nightingale\\f\\gauntlets_1.nif": "CCA628FD5419AC1FDCFA2079DC7BD56E086CED4D3B87FBF6688B049767CB54CC",
+  "meshes\\armor\\steel\\f\\gauntlets_0.nif": "1BDC9C220397EBEDC0707654102F116AD11A6B08D7A288FDED959D93764D94E9",
+  "meshes\\armor\\steel\\f\\gauntlets_1.nif": "773EEE91F658E88419114E21EE0102329EAC65B90B534A1A88ACF2747905BA70",
+  "meshes\\armor\\studded\\female\\gloves_0.nif": "3F69028696BEB1B42388ABB28A2EE6E09EDFB67D54167252BEEF66F84E256858",
+  "meshes\\armor\\studded\\female\\gloves_1.nif": "E7014B8C7B219E24BBE1B6AAB105436167A8E879DBA7A8801110886E9BCB75C4",
+  "meshes\\armor\\thievesguild\\f\\bracers_0.nif": "8B68115FCCE432B3BD8767D396E677CBF6F6431007462F0623D0C1C0916A039E",
+  "meshes\\armor\\thievesguild\\f\\bracers_1.nif": "5E544316CB11BE407C11EACFDA9602FFC07A73C44875005DB80F93C8D562906D",
+  "meshes\\armor\\thievesguild\\f\\bracersleader_0.nif": "EAB23D66A70066F9E9F01623C61CD2BF77520392A8C1C3071A1332B9309D1C73",
+  "meshes\\armor\\thievesguild\\f\\bracersleader_1.nif": "ED525FA5D8E45D4C27DE62BDC6F48EC073B128AB094ACEB8647A77814FEDA3FD",
+  "meshes\\armor\\thievesguild\\f\\bracersvariant_0.nif": "2E46E5F903D2316FF8A199B488841426AEC6BE367907C1A92B5795B3345FE2E8",
+  "meshes\\armor\\thievesguild\\f\\bracersvariant_1.nif": "C64DC646D825546AB2A8592AFEAE500730C99C0CEEED1DE21DB1C0C781A6DCD7",
+  "meshes\\clothes\\forswornarmor\\1stpersonforsworngauntletsf_0.nif": "835F8C13DA08373221ECFFC535764ABD4F0F622C3974FD0515330E3371D61579",
+  "meshes\\clothes\\forswornarmor\\1stpersonforsworngauntletsf_1.nif": "1BC7732EE1F35B95CE699A2C80A681605214D2ADC88737558663B37DA4B02D75",
+  "meshes\\clothes\\prisoner\\prisonercuffsf_0.nif": "0914475585222312C17359B42BF35BF8522C902E0644A35DA6BC534D8CEFAC46",
+  "meshes\\clothes\\prisoner\\prisonercuffsf_1.nif": "65B3F1EAB739AA842363BD4396AF662F78DA287E5D274DD0B3724CBA78BFDE43",
+  "meshes\\clothes\\robedarkbrotherhood\\female\\dbgloves_0.nif": "C397B37779830F3F4C1373D43088C8BBD59CBEF87D7B4AC57BBE7683C85290AD",
+  "meshes\\clothes\\robedarkbrotherhood\\female\\dbgloves_1.nif": "9FF0FC622BF74A69CBB75DC54B704D14B2C95CA03F89648FE4C6797F176F25D8",
+  "meshes\\clothes\\weddingdress\\sandalsf_0.nif": "13652A5AE0625E0DA2D5F126ED2EE5CE1247B6F200BDF5C25BD7D58322D69A15",
+  "meshes\\clothes\\weddingdress\\sandalsf_1.nif": "E0BF23A5B942CD0410BA69CDBFB33C5E590F94E376C75711FEED166C2DA49D2C",
+  "meshes\\clothes\\yarlclothes02\\glovesf_0.nif": "BB9B5C2AB1BC05529A48E99E852D1390418C024FA2DAC2C259433002440A7F51",
+  "meshes\\clothes\\yarlclothes02\\glovesf_1.nif": "DEB2D548E500B37A0710EEA875ED6050F77D77E20D44F42B6004AB0347A9AE8D",
+  "meshes\\clothes\\yarlclothes02\\ulfricglovesf_0.nif": "E8826DA6556952E4DB3BDE8E26E63A1E68F7E9ECC23EC1774D9B12087A8058E8",
+  "meshes\\clothes\\yarlclothes02\\ulfricglovesf_1.nif": "E309B3932105CC56D3DB4FD196A8619CC67E83264D1CDDA6AE4B72FEF4ABEA6D",
+  "meshes\\dlc01\\clothes\\blindmothpriest\\blindmothpriestsandalsf_0.nif": "E334524D4107288EA1FA63CB6DD17B12AADF0995424C67B4C596DF15595AA3CE",
+  "meshes\\dlc01\\clothes\\blindmothpriest\\blindmothpriestsandalsf_1.nif": "9C2669FACC693F35254D01ADBC58EB4E5AC1B15DD6F4B396D41241A345210AC4",
+  "meshes\\dlc02\\armor\\stahlrimheavy\\f\\gauntlets_0.nif": "499D285C1063E74DFE126C07F8A9A1384980EC5620FB43C117DC824D48F58DED",
+  "meshes\\dlc02\\armor\\stahlrimheavy\\f\\gauntlets_1.nif": "580EDB7304337847408C594BCC0F16F89C1A3C6065BB8347F7816748FBFEE7C5"
+ },
  "files": {
   "meshes\\actors\\character\\character assets\\1stpersonfemalebody_0.nif": 287082,
   "meshes\\actors\\character\\character assets\\1stpersonfemalebody_1.nif": 287082,

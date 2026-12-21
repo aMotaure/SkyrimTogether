@@ -91,7 +91,7 @@ def watch_download_folder(
                 return f
         except OSError:
             continue
-    if accept_by_name:
+    if accept_by_name and not source.optional:
         candidate = folder / source.archive
         try:
             if candidate.stat().st_size >= max(source.archive_size * 0.5, 1024):
@@ -222,7 +222,8 @@ class NexusDownloadQueue:
                     self._emit(i, source, "Cancelado por el usuario")
                     break
 
-                if self._tracker.verified_path(source):
+                # Los de cuerpos deben ser exactos: el apunte pudo aceptar otra version
+                if not source.optional and self._tracker.verified_path(source):
                     self._completed.append(source)
                     continue
 

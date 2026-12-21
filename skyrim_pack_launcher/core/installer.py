@@ -112,11 +112,18 @@ def install_pack(
     journal = Journal.load(data_dir.parent) or Journal.create(data_dir.parent)
     errors: list[tuple[Asset, str]] = []
     installed = 0
+    base = 0            # archivos de los mods ya terminados
+    n_source = 0
     total = manifest.asset_count
 
     sources_by_key: dict[tuple[int, int], list[Asset]] = {}
     for asset in manifest.assets:
         sources_by_key.setdefault(asset.source_key, []).append(asset)
+
+    n_sources = sum(
+        1 for s in manifest.sources
+        if (s.nexus_mod_id, s.nexus_file_id) in sources_by_key
+        and (s.nexus_mod_id, s.nexus_file_id) in archives)
 
     for source in manifest.sources:
         key = source.source_key if hasattr(source, 'source_key') else (source.nexus_mod_id, source.nexus_file_id)
@@ -135,17 +142,27 @@ def install_pack(
             journal.save()
             raise CancelledError("Instalación cancelada por el usuario")
 
+        n_source += 1
+        step = f"{source.label} · descomprimiendo"
+        head = f"Mod {n_source} de {n_sources} · "
+        size = len(assets_for_source)
+
+        def on_extract(c: int, t: int) -> None:
+            # La primera mitad de cada mod es descomprimir y la segunda, copiar
+            if progress_cb:
+                progress_cb(f"{head}{step} {c} de {t}", base + size * c // (2 * max(t, 1)), total)
+
         if progress_cb:
-            progress_cb("extrayendo", installed, total)
+            progress_cb(f"{head}{step}…", base, total)
 
         skip_hash = unverified is not None and key in unverified
         ok_extracted, extract_errors = extract_assets_from_archive(
             archive_path, assets_for_source, staging_dir,
-            skip_hash_check=skip_hash,
+            skip_hash_check=skip_hash, progress_cb=on_extract,
         )
         errors.extend(extract_errors)
 
-        for asset, staged_path in ok_extracted:
+        for i, (asset, staged_path) in enumerate(ok_extracted, 1):
             if cancel_check and cancel_check():
                 journal.save()
                 raise CancelledError("Instalación cancelada por el usuario")
@@ -160,9 +177,12 @@ def install_pack(
                 errors.append((asset, "ruta escapa del directorio"))
                 continue
 
+            # Si es otra version del mod se apunta lo que se copia de verdad
+            new_sha = sha256_file(staged_path) if skip_hash else asset.sha256.upper()
+
             if target.is_file():
                 current_sha = sha256_file(target)
-                if current_sha.upper() == asset.sha256.upper():
+                if current_sha.upper() == new_sha:
                     plan_already = True
                 else:
                     plan_already = False
@@ -172,21 +192,24 @@ def install_pack(
 
                     backup_rel = journal.backup_existing(data_dir, norm)
                     journal.record_replaced(
-                        norm, asset.sha256.upper(),
+                        norm, new_sha,
                         current_sha.upper(),
                         backup_rel or "",
                     )
             else:
                 plan_already = False
                 target.parent.mkdir(parents=True, exist_ok=True)
-                journal.record_created(norm, asset.sha256.upper())
+                journal.record_created(norm, new_sha)
 
             if not plan_already:
                 shutil.copy2(str(staged_path), str(target))
 
             installed += 1
             if progress_cb:
-                progress_cb("instalando", installed, total)
+                progress_cb(f"{head}{source.label} · copiando {i} de {len(ok_extracted)}",
+                            base + size // 2 + size * i // (2 * len(ok_extracted)), total)
+
+        base += size
 
         journal.save()
 

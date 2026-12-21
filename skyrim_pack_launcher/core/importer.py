@@ -56,6 +56,10 @@ def scan_downloads(
 
     used = set(found.values())
     for src in pending:
+        if src.optional:
+            # Los cuerpos se generan con estos archivos: solo vale el exacto
+            log.warning(f"SCAN: NO encontrado en {folder}: {src.archive}")
+            continue
         base = src.archive.split("-" + str(src.nexus_mod_id))[0].lower()
         min_size = max(src.archive_size * 0.3, 1024 * 100)
         for f, size in sizes.items():

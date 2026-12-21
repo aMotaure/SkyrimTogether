@@ -13,14 +13,15 @@ import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
+from xml.etree import ElementTree
 from xml.sax.saxutils import quoteattr
 
 from .extractor import extract_tree
-from .hasher import sha256_file
-from .journal import Journal
+from .hasher import sha256_bytes, sha256_cached, sha256_file
+from .journal import Journal, JournalEntry
 from .safety import is_safe_target, validate_data_path
 from .self_update import popen_clean
 
@@ -28,6 +29,7 @@ log = logging.getLogger("launcher")
 
 FEMALE_BODY = "meshes\\actors\\character\\character assets\\femalebody_1.nif"
 WORK_NAME = "SkyrimSW-cuerpos-tmp"
+CACHE_DIR = Path.home() / ".skyrim_together_launcher" / "cuerpos"
 NEEDED_BYTES = 5 * 1024 ** 3
 STEP_TIMEOUT = 600
 
@@ -44,22 +46,93 @@ class BodiesRecipe:
     output_choices: dict[str, str]
     tool_trees: list[dict]
     files: dict[str, int]          # ruta en Data (minusculas) -> bytes
+    nude: dict                     # cuerpo de mujer sin ropa interior: preset y sus archivos
+    outdated: dict[str, str]       # ruta -> sha de la malla defectuosa de la v1.6.0
+    revision: str
 
     @classmethod
     def load(cls, path: Path) -> BodiesRecipe:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        return cls(raw["steps"], raw["output_choices"], raw["tool_trees"], raw["files"])
+        data = path.read_bytes()
+        raw = json.loads(data)
+        recipe = cls(raw["steps"], raw["output_choices"], raw["tool_trees"], raw["files"],
+                     raw["nude"], raw["outdated"], sha256_bytes(data)[:12])
+        # Los personajes infantiles no se tocan nunca
+        if any("child" in rel.lower() for rel in recipe.files):
+            raise ValueError("La receta de cuerpos incluye archivos infantiles")
+        if not set(recipe.nude["files"]) <= set(recipe.files):
+            raise ValueError("La variante desnuda tiene archivos fuera de la receta")
+        return recipe
+
+    @property
+    def cache(self) -> Path:
+        """Las dos versiones del cuerpo de mujer, para cambiar sin volver a generar."""
+        return CACHE_DIR / self.revision
 
 
 def installed_count(recipe: BodiesRecipe, data_dir: Path) -> int:
-    """Cuantas mallas de la receta hay puestas en Skyrim (compara tamaños)."""
+    """Cuantas mallas de la receta hay puestas en Skyrim.
+
+    Compara tamaños, y el contenido donde la v1.6.0 dejaba una malla mala igual de grande.
+    """
     n = 0
+    nude = recipe.nude["files"]
     for rel, size in recipe.files.items():
         try:
-            n += (data_dir / rel).stat().st_size == size
+            target = data_dir / rel
+            if target.stat().st_size not in (size, nude.get(rel, size)):
+                continue
+            n += rel not in recipe.outdated or sha256_cached(target) != recipe.outdated[rel]
         except OSError:
             pass
     return n
+
+
+def is_nude(recipe: BodiesRecipe, data_dir: Path) -> bool:
+    try:
+        return (data_dir / FEMALE_BODY).stat().st_size == recipe.nude["files"][FEMALE_BODY]
+    except OSError:
+        return False
+
+
+def _cached(recipe: BodiesRecipe, nude: bool, rel: str) -> Path:
+    return recipe.cache / ("nude" if nude else "normal") / Path(rel).name
+
+
+def has_cache(recipe: BodiesRecipe) -> bool:
+    for nude, sizes in ((True, recipe.nude["files"]), (False, recipe.files)):
+        for rel in recipe.nude["files"]:
+            f = _cached(recipe, nude, rel)
+            if not f.is_file() or f.stat().st_size != sizes[rel]:
+                return False
+    return True
+
+
+def _save_cache(recipe: BodiesRecipe, normal: Path, nude: Path) -> None:
+    shutil.rmtree(CACHE_DIR, ignore_errors=True)
+    for is_nude_dir, src in ((False, normal), (True, nude)):
+        for rel in recipe.nude["files"]:
+            dst = _cached(recipe, is_nude_dir, rel)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src / rel, dst)
+
+
+def _write_nude_preset(tool: Path, nude: dict) -> None:
+    """Copia el preset del server y le añade quitar la ropa interior."""
+    folder = tool / "SliderPresets"
+    base = next(
+        (p for f in sorted(folder.glob("*.xml"))
+         for p in ElementTree.parse(f).getroot().iter("Preset")
+         if p.get("name") == nude["base_preset"]), None)
+    if base is None:
+        raise BodiesError(f"No esta el preset {nude['base_preset']}.")
+    base.set("name", nude["preset"])
+    for name in nude["zaps"]:
+        for size in ("small", "big"):
+            ElementTree.SubElement(base, "SetSlider", name=name, size=size, value="100")
+    root = ElementTree.Element("SliderPresets")
+    root.append(base)
+    ElementTree.ElementTree(root).write(
+        folder / "SpanishWorld.xml", encoding="UTF-8", xml_declaration=True)
 
 
 def _work_bases(game_dir: Path) -> list[Path]:
@@ -178,9 +251,9 @@ def build(
             for src in pool.map(unpack, range(len(trees))):
                 if not src.is_dir():
                     raise BodiesError(f"El archivo no trae lo esperado ({src.name}).")
-                _merge_tree(src, tools)
+                _merge_tree(src, tools / trees[done].get("into", "."))
                 done += 1
-                progress(done * 8, 100, f"Descomprimiendo… {done} de {len(trees)}")
+                progress(done * 40 // len(trees), 100, f"Descomprimiendo… {done} de {len(trees)}")
 
         tool = tools / "BodySlide"
         out = work / "out"
@@ -194,7 +267,17 @@ def build(
                 progress(40 + n * 50 // total, 100, f"Generando {s['label']}… {n} de {total}")
             _run_step(tool, step, tick)
 
+        progress(90, 100, "Generando el cuerpo de mujer sin ropa interior…")
+        nude_out = work / "nude"
+        nude_out.mkdir()
+        _write_nude_preset(tool, recipe.nude)
+        _write_config(tool, nude_out, recipe.output_choices)
+        _run_step(tool, {"label": "cuerpo de mujer sin ropa interior",
+                         "group": recipe.nude["group"], "preset": recipe.nude["preset"]},
+                  lambda: None)
+
         lost = [rel for rel in recipe.files if not (out / rel).is_file()]
+        lost += [rel for rel in recipe.nude["files"] if not (nude_out / rel).is_file()]
         if lost:
             tail = ""
             logf = tool / "Log_BS.txt"
@@ -202,6 +285,13 @@ def build(
                 tail = logf.read_text(encoding="utf-8", errors="replace")[-1500:]
             log.error(f"BODIES: faltan {len(lost)} mallas, p.ej. {lost[:5]}\n{tail}")
             raise BodiesError(f"BodySlide no ha generado {len(lost)} de {total} mallas.")
+        odd = [rel for rel, size in recipe.files.items() if (out / rel).stat().st_size != size]
+        odd += [rel for rel, size in recipe.nude["files"].items()
+                if (nude_out / rel).stat().st_size != size]
+        if odd:
+            log.error(f"BODIES: {len(odd)} mallas con otro tamaño, p.ej. {odd[:5]}")
+            raise BodiesError(f"{len(odd)} mallas no han salido como las del server.")
+        _save_cache(recipe, out, nude_out)
         log.info(f"BODIES: {total} mallas generadas en {out}")
         return work
     except BaseException:
@@ -209,35 +299,88 @@ def build(
         raise
 
 
+def _put(
+    src: Path, data_dir: Path, rel: str, journal: Journal, last: dict[str, JournalEntry],
+) -> bool:
+    """Copia una malla a Data apuntandola en el diario. False si ya estaba."""
+    valid, norm = validate_data_path(rel)
+    safe, target = is_safe_target(data_dir, norm) if valid else (False, None)
+    if not safe:
+        raise BodiesError(f"Ruta no valida: {rel}")
+    sha = sha256_file(src)
+    current = sha256_file(target) if target.is_file() else None
+    if current == sha:
+        return False
+    own = last.get(norm.lower())
+    if current and own and own.installed_sha256.upper() == current:
+        # Lo puso el launcher: se cambia sin guardar otra copia
+        _copy(src, target)
+        own.installed_sha256 = sha
+        own.exact = True
+        return True
+    if current:
+        backup = journal.backup_existing(data_dir, norm)
+        journal.record_replaced(norm, sha, current, backup or "")
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        journal.record_created(norm, sha)
+    last[norm.lower()] = journal.entries[-1]
+    _copy(src, target)
+    return True
+
+
+def _copy(src: Path, target: Path) -> None:
+    """Copia entera o nada: nunca deja una malla cortada."""
+    tmp = target.with_name(target.name + ".sw-nuevo")
+    try:
+        shutil.copy2(src, tmp)
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def install(
-    recipe: BodiesRecipe, out: Path, data_dir: Path, progress: Progress,
+    recipe: BodiesRecipe, out: Path, data_dir: Path, progress: Progress, nude: bool = False,
 ) -> tuple[Journal, int]:
     """Copia las mallas a Data apuntandolas en el diario, para poder desinstalarlas."""
     journal = Journal.load(data_dir.parent) or Journal.create(data_dir.parent)
+    last = journal.last_by_path()
     total = len(recipe.files)
     copied = 0
     try:
         for i, rel in enumerate(recipe.files, 1):
-            valid, norm = validate_data_path(rel)
-            safe, target = is_safe_target(data_dir, norm) if valid else (False, None)
-            if not safe:
-                raise BodiesError(f"Ruta no valida: {rel}")
-            src = out / rel
-            sha = sha256_file(src)
-            if target.is_file():
-                current = sha256_file(target)
-                if current == sha:
-                    continue
-                backup = journal.backup_existing(data_dir, norm)
-                journal.record_replaced(norm, sha, current, backup or "")
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                journal.record_created(norm, sha)
-            shutil.copy2(src, target)
-            copied += 1
+            src = _cached(recipe, True, rel) if nude and rel in recipe.nude["files"] else out / rel
+            copied += _put(src, data_dir, rel, journal, last)
             if i % 25 == 0:
                 progress(90 + i * 10 // total, 100, f"Copiando a Skyrim… {i} de {total}")
+            if i % 400 == 0:
+                journal.save()
     finally:
         journal.save()
-    log.info(f"BODIES: {copied} mallas copiadas, {total - copied} ya estaban")
+    log.info(f"BODIES: {copied} mallas copiadas, {total - copied} ya estaban (desnuda={nude})")
     return journal, copied
+
+
+def set_nude(recipe: BodiesRecipe, data_dir: Path, nude: bool) -> Journal:
+    """Cambia solo el cuerpo de mujer, con o sin ropa interior. Los dos archivos o ninguno."""
+    journal = Journal.load(data_dir.parent) or Journal.create(data_dir.parent)
+    entries = [replace(e) for e in journal.entries]
+    before = {}
+    for rel in recipe.nude["files"]:
+        target = data_dir / rel
+        before[target] = target.read_bytes() if target.is_file() else None
+    try:
+        last = journal.last_by_path()
+        for rel in recipe.nude["files"]:
+            _put(_cached(recipe, nude, rel), data_dir, rel, journal, last)
+        journal.save()
+    except Exception:
+        for target, data in before.items():
+            if data is None:
+                target.unlink(missing_ok=True)
+            elif target.read_bytes() != data:
+                target.write_bytes(data)
+        journal.entries = entries
+        raise
+    log.info(f"BODIES: cuerpo de mujer desnuda={nude}")
+    return journal

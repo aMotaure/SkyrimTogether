@@ -159,11 +159,27 @@ def _extract_7z(
     skip_hash_check: bool = False,
 ) -> tuple[list[tuple[Asset, Path]], list[tuple[Asset, str]]]:
     import py7zr
+    from py7zr.callbacks import ExtractCallback
+
+    class Counter(ExtractCallback):
+        """Avisa de cada archivo pedido segun se descomprime."""
+
+        def __init__(self) -> None:
+            self.done = 0
+
+        def report_end(self, processing_file_path: str, wrote_bytes: str) -> None:
+            if processing_file_path in wanted:
+                self.done += 1
+                progress_cb(self.done, len(targets))
+
+        def report_start_preparation(self) -> None: ...
+        def report_start(self, processing_file_path: str, processing_bytes: str) -> None: ...
+        def report_update(self, decompressed_bytes: str) -> None: ...
+        def report_postprocess(self) -> None: ...
+        def report_warning(self, message: str) -> None: ...
 
     ok: list[tuple[Asset, Path]] = []
     errors: list[tuple[Asset, str]] = []
-    done = 0
-    total_assets = sum(len(v) for v in entry_to_asset.values())
 
     with py7zr.SevenZipFile(str(archive_path), "r") as sz:
         entries = sz.getnames()
@@ -192,7 +208,8 @@ def _extract_7z(
 
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            sz.extract(path=tmp, targets=targets)
+            wanted = set(targets)
+            sz.extract(path=tmp, targets=targets, callback=Counter() if progress_cb else None)
             for name in targets:
                 csv_entry = entry_remap.get(name)
                 if not csv_entry:
@@ -221,9 +238,6 @@ def _extract_7z(
                     with open(dst, "wb") as f:
                         f.write(data)
                     ok.append((asset, dst))
-                done += 1
-                if progress_cb:
-                    progress_cb(done, total_assets)
 
     all_assets = [a for al in entry_to_asset.values() for a in al]
     ok_set = {id(a) for a, _ in ok}
@@ -245,7 +259,7 @@ def _extract_zip(
     ok: list[tuple[Asset, Path]] = []
     errors: list[tuple[Asset, str]] = []
     done = 0
-    total_assets = sum(len(v) for v in entry_to_asset.values())
+    total = len(entry_to_asset)
 
     with zipfile.ZipFile(str(archive_path), "r") as zf:
         names = zf.namelist()
@@ -281,7 +295,7 @@ def _extract_zip(
                 ok.append((asset, dst))
             done += 1
             if progress_cb:
-                progress_cb(done, total_assets)
+                progress_cb(done, total)
 
     return ok, errors
 
@@ -301,7 +315,7 @@ def _extract_rar(
     ok: list[tuple[Asset, Path]] = []
     errors: list[tuple[Asset, str]] = []
     done = 0
-    total_assets = sum(len(v) for v in entry_to_asset.values())
+    total = len(entry_to_asset)
 
     with rarfile.RarFile(str(archive_path), "r") as rf:
         names = rf.namelist()
@@ -337,6 +351,6 @@ def _extract_rar(
                 ok.append((asset, dst))
             done += 1
             if progress_cb:
-                progress_cb(done, total_assets)
+                progress_cb(done, total)
 
     return ok, errors

@@ -21,6 +21,7 @@ class JournalEntry:
     original_sha256: str | None = None
     backup_rel: str | None = None
     timestamp: float = 0.0
+    exact: bool = False     # installed_sha256 es el del archivo copiado (desde v1.6.2)
 
     def __post_init__(self) -> None:
         if self.timestamp == 0.0:
@@ -53,7 +54,7 @@ class Journal:
 
     def record_created(self, data_path: str, sha256: str) -> None:
         self.entries.append(JournalEntry(
-            op="created", data_path=data_path, installed_sha256=sha256
+            op="created", data_path=data_path, installed_sha256=sha256, exact=True,
         ))
         self._dirty = True
 
@@ -66,6 +67,7 @@ class Journal:
             installed_sha256=installed_sha256,
             original_sha256=original_sha256,
             backup_rel=backup_rel,
+            exact=True,
         ))
         self._dirty = True
 
@@ -131,6 +133,10 @@ class Journal:
             self.journal_path.unlink()
         if self.backup_dir.is_dir():
             shutil.rmtree(self.backup_dir, ignore_errors=True)
+
+    def last_by_path(self) -> dict[str, JournalEntry]:
+        """Ultima operacion de cada ruta (en minusculas)."""
+        return {e.data_path.lower(): e for e in self.entries}
 
     def created_paths(self) -> set[str]:
         return {e.data_path for e in self.entries if e.op == "created"}

@@ -8,7 +8,7 @@ from typing import Callable, Literal
 
 from .config import PackManifest, Asset
 from .hasher import sha256_file
-from .journal import Journal
+from .journal import Journal, JournalEntry
 from .safety import validate_data_path, is_safe_target, is_game_process_running
 
 
@@ -102,6 +102,8 @@ def repair_pack(
 
     done = 0
     total = len(to_repair)
+    journal = journal or Journal.load(data_dir.parent) or Journal.create(data_dir.parent)
+    last = journal.last_by_path()
 
     for key, assets in by_source.items():
         archive_path = archives.get(key)
@@ -127,16 +129,25 @@ def repair_pack(
                 errors.append((asset, "ruta escapa del directorio"))
                 continue
 
-            if journal and target.is_file():
-                journal.backup_existing(data_dir, norm)
-
+            # Se apunta como al instalar: lo que no fuera nuestro se guarda y se puede devolver
+            new_sha = sha256_file(staged_path)
+            current = sha256_file(target) if target.is_file() else None
+            own = last.get(norm.lower())
             target.parent.mkdir(parents=True, exist_ok=True)
+            if own and current in (None, own.installed_sha256.upper()):
+                own.installed_sha256, own.exact = new_sha, True
+            elif current:
+                journal.record_replaced(
+                    norm, new_sha, current, journal.backup_existing(data_dir, norm) or "")
+            else:
+                journal.record_created(norm, new_sha)
             shutil.copy2(str(staged_path), str(target))
             repaired.append(asset)
             done += 1
             if progress_cb:
                 progress_cb(done, total)
 
+    journal.save()
     return repaired, errors
 
 
@@ -146,6 +157,20 @@ class RevertResult:
         self.removed: list[str] = []
         self.skipped: list[tuple[str, str]] = []  # (path, razón)
         self.errors: list[tuple[str, str]] = []
+
+
+def _is_ours(target: Path, current_sha: str, entry: JournalEntry) -> bool:
+    """¿El archivo lo puso el launcher en esta operacion?
+
+    Hasta la v1.6.1 se apuntaba el hash esperado aunque la descarga fuera otra
+    version del mod; esos archivos se reconocen porque se escribieron en ese momento.
+    """
+    if current_sha.upper() == entry.installed_sha256.upper():
+        return True
+    if entry.exact:
+        return False
+    age = entry.timestamp - target.stat().st_mtime
+    return -60 <= age <= 1800
 
 
 def revert_pack(
@@ -161,8 +186,11 @@ def revert_pack(
 
     result = RevertResult()
     total = len(journal.entries)
+    keep: set[str] = set()      # rutas que ya no son nuestras: tampoco sus apuntes anteriores
 
     for i, entry in enumerate(reversed(journal.entries)):
+        if entry.data_path.lower() in keep:
+            continue
         valid, norm = validate_data_path(entry.data_path)
         if not valid:
             result.errors.append((entry.data_path, "ruta no válida"))
@@ -181,11 +209,12 @@ def revert_pack(
                     result.errors.append((entry.data_path, "no se pudo leer"))
                     continue
 
-                if current_sha.upper() == entry.installed_sha256.upper():
+                if _is_ours(target, current_sha, entry):
                     target.unlink()
                     result.removed.append(entry.data_path)
                     _cleanup_empty_parents(target, data_dir)
                 else:
+                    keep.add(entry.data_path.lower())
                     result.skipped.append((
                         entry.data_path,
                         "modificado después de instalar"
@@ -194,17 +223,17 @@ def revert_pack(
                 result.skipped.append((entry.data_path, "ya no existe"))
 
         elif entry.op == "replaced":
-            if not target.is_file():
-                result.skipped.append((entry.data_path, "ya no existe"))
-                continue
-
             try:
-                current_sha = sha256_file(target)
+                current_sha = sha256_file(target) if target.is_file() else None
             except OSError:
                 result.errors.append((entry.data_path, "no se pudo leer"))
                 continue
 
-            if current_sha.upper() != entry.installed_sha256.upper():
+            if current_sha and current_sha.upper() == (entry.original_sha256 or "").upper():
+                continue  # ya esta el original
+            # Si el archivo ya no existe tambien se devuelve el original
+            if current_sha and not _is_ours(target, current_sha, entry):
+                keep.add(entry.data_path.lower())
                 result.skipped.append((
                     entry.data_path,
                     "modificado después de instalar"
@@ -213,13 +242,16 @@ def revert_pack(
 
             if entry.backup_rel:
                 backup_path = journal.backup_dir / entry.backup_rel
-                if backup_path.is_file():
+                if backup_path.is_file() and sha256_file(backup_path) == (
+                        entry.original_sha256 or "").upper():
+                    target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(str(backup_path), str(target))
                     result.restored.append(entry.data_path)
                 else:
+                    keep.add(entry.data_path.lower())
                     result.errors.append((
                         entry.data_path,
-                        "backup no encontrado"
+                        "la copia del original falta o está dañada"
                     ))
             else:
                 result.errors.append((entry.data_path, "sin backup registrado"))

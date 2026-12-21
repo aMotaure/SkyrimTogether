@@ -16,7 +16,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.6.1"
+LAUNCHER_VERSION = "1.6.2"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -45,9 +45,10 @@ from .core.launcher import (
 )
 from .core.nexus import DownloadTracker, open_nexus_page, NexusDownloadQueue, watch_download_folder
 from .mod_catalog import get_mod_info, get_categories_with_mods
-from .core import bodies, but_better, self_update
+from .core import bodies, but_better, drive, self_update
+from .core.together_install import install_package
 from .core.safety import is_game_process_running
-from .core.tbb_updater import check_tbb_update, download_tbb_scripts, is_tbb_installed, get_tbb_dir
+from .core.tbb_updater import check_tbb_update, download_tbb_scripts, is_tbb_installed
 from .core.verifier import verify_pack, repair_pack, revert_pack
 
 # -- Musica --
@@ -81,6 +82,7 @@ PAL = {
 }
 F_UI = "Segoe UI"
 F_TITLE = "Georgia"
+PROGRESS_H = 68     # caben fase, barra y detalle
 
 TOGETHER_COMPONENTS = [
     {
@@ -183,7 +185,9 @@ class LauncherApp:
         self.together_zip: Path | None = None
         self._cancelled = False
         self._installing = False
-        self._bb_busy = False
+        self._job: str | None = None       # tarea en marcha que toca archivos
+        self._prog: dict | None = None     # lo que enseña la barra de abajo
+        self._toast_until = 0.0
         self._images: dict[str, ImageTk.PhotoImage] = {}
         self._resize_job: str | None = None
         self._current_page = "inicio"
@@ -392,11 +396,14 @@ class LauncherApp:
         n = bodies.installed_count(self.recipe, data)
         if n == len(self.recipe.files):
             return "ok", n
+        if n > len(self.recipe.files) // 2:
+            return "parcial", n
         try:
             size = (data / bodies.FEMALE_BODY).stat().st_size
         except OSError:
             return "no", n
-        known = {self.recipe.files[bodies.FEMALE_BODY]} | {
+        known = {self.recipe.files[bodies.FEMALE_BODY],
+                 self.recipe.nude["files"][bodies.FEMALE_BODY]} | {
             a.size_bytes for s in self.full_manifest.optional_sources()
             for a in self.full_manifest.assets_for_source(s.nexus_mod_id, s.nexus_file_id)
             if a.data_path.lower() == bodies.FEMALE_BODY
@@ -741,7 +748,7 @@ class LauncherApp:
         self._grad_cache_size = (0, 0)
 
         pw = max(420, min(580, int(w * 0.42)))
-        ph = h - 170
+        ph = h - 122 - PROGRESS_H
         self.canvas.itemconfig(self._panel_win, width=pw, height=ph)
 
         if self._marco_hero_pil and self._marco_id:
@@ -750,7 +757,7 @@ class LauncherApp:
             self.canvas.itemconfig(self._marco_id, image=self._marco_photo)
 
         self.canvas.coords(self._progress_win, 0, h)
-        self.canvas.itemconfig(self._progress_win, width=max(100, w - 180), height=48)
+        self.canvas.itemconfig(self._progress_win, width=max(100, w - 180), height=PROGRESS_H)
 
         if hasattr(self, "_music_win"):
             self.canvas.coords(self._music_win, w, h)
@@ -828,6 +835,12 @@ class LauncherApp:
         self.root.after(50, self._do_resize)
 
     def _wnd_close(self) -> None:
+        if self._job and not messagebox.askyesno(
+            "Hay algo a medias",
+            f"Se está haciendo esto: {self._job}.\n\nSi cierras ahora quedará a medias. ¿Cerrar igualmente?",
+            parent=self.root,
+        ):
+            return
         if _MUSIC_OK:
             try:
                 pygame.mixer.music.stop()
@@ -1071,16 +1084,12 @@ class LauncherApp:
         return False
 
     def _find_cbpc_archive(self) -> Path | None:
-        """Busca el archivo de CBPC (Nexus 21224) en las carpetas de descargas."""
-        found: list[Path] = []
-        for d in self._search_folders():
-            for f in d.iterdir():
-                n = f.name.lower()
-                if f.is_file() and f.suffix.lower() in (".7z", ".zip", ".rar") and (
-                    "21224" in n or n.startswith("cbpc")
-                ):
-                    found.append(f)
-        return max(found, key=lambda p: p.stat().st_mtime) if found else None
+        """Busca en las descargas el archivo exacto de CBPC (Nexus 21224) del pack."""
+        src = next((x for x in self.full_manifest.sources if x.nexus_mod_id == 21224), None) \
+            if self.full_manifest else None
+        if src is None:
+            return None
+        return next(filter(None, (watch_download_folder(d, src) for d in self._search_folders())), None)
 
     def _game_runtime_folder(self) -> str | None:
         """Carpeta del FOMOD de CBPC para este juego, p.ej. 'SSE 1.7.104'."""
@@ -1120,6 +1129,9 @@ class LauncherApp:
         return None
 
     def _cmd_install_cbpc(self) -> None:
+        if self._job:
+            self._toast(f"Espera a que termine: {self._job}.")
+            return
         archive = self._find_cbpc_archive()
         if not archive:
             messagebox.showinfo(
@@ -1388,7 +1400,18 @@ class LauncherApp:
                 box, text="", font=(F_UI, 8), fg=PAL["muted"], bg=PAL["bg"],
                 justify="left", wraplength=290,
             )
-            self.lbl_bodies.pack(anchor="w", padx=8, pady=(0, 5))
+            self.lbl_bodies.pack(anchor="w", padx=8)
+            pref = self._load_nude_pref()
+            if pref is None:
+                pref = bool(self.game_info) and bodies.is_nude(self.recipe, self.game_info.data_dir)
+            self.var_nude = tk.BooleanVar(value=pref)
+            tk.Checkbutton(
+                box, text="Mujeres sin ropa interior (desnudo completo)",
+                variable=self.var_nude, command=self._cmd_nude,
+                font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
+                activeforeground=PAL["text"], activebackground=PAL["bg"],
+                bd=0, highlightthickness=0, cursor="hand2",
+            ).pack(anchor="w", padx=4, pady=(0, 4))
             self._refresh_bodies_box()
 
         # Barra de seleccion + boton instalar
@@ -1701,6 +1724,57 @@ class LauncherApp:
         self.lbl_bodies.configure(text=text, fg=color)
         self.btn_bodies.configure(text=btn)
 
+    _BODIES_PREFS = _LOG_DIR / "bodies_prefs.json"
+
+    def _load_nude_pref(self) -> bool | None:
+        try:
+            return bool(json.loads(self._BODIES_PREFS.read_text(encoding="utf-8"))["nude"])
+        except (OSError, ValueError, KeyError):
+            return None
+
+    def _cmd_nude(self) -> None:
+        """Pone o quita la ropa interior de las mujeres adultas. Solo se ve en este PC."""
+        nude = self.var_nude.get()
+
+        def save() -> None:
+            self._BODIES_PREFS.write_text(json.dumps({"nude": nude}), encoding="utf-8")
+
+        state = self._bodies_state()[0]
+        if state == "no":
+            save()
+            self._toast("Guardado. Se aplicará al instalar los cuerpos.")
+            return
+        if is_game_process_running():
+            self.var_nude.set(not nude)
+            messagebox.showwarning(
+                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.", parent=self.root)
+            return
+        if state == "parcial" or not bodies.has_cache(self.recipe):
+            save()
+            if messagebox.askyesno(
+                "Generar los cuerpos",
+                "Guardado. Para aplicarlo hay que generar los cuerpos una vez en tu PC "
+                "(unos minutos). Después el cambio será inmediato.\n\n¿Lo hago ahora?",
+                parent=self.root,
+            ):
+                self._cmd_bodies()
+            return
+
+        def work() -> None:
+            try:
+                self.journal = bodies.set_nude(self.recipe, self.game_info.data_dir, nude)
+                save()
+                self._toast("✔ Cambiado. Lo verás la próxima vez que abras el juego.")
+                self.root.after(0, self._refresh_status)
+            except Exception as e:
+                log.exception("BODIES: error cambiando el cuerpo de mujer")
+                msg = f"No se ha podido cambiar:\n{e}"
+                self.root.after(0, lambda: (
+                    self.var_nude.set(not nude),
+                    messagebox.showerror("Cuerpos", msg, parent=self.root)))
+        if not self._run_job("cambiar el cuerpo de mujer", work):
+            self.var_nude.set(not nude)
+
     def _cmd_bodies(self) -> None:
         if not self._check_ready():
             return
@@ -1983,32 +2057,22 @@ class LauncherApp:
         self.btn_download_install.configure(text="  DESCARGAR  ")
         self._reset_progress()
 
-        search_dirs = [self.downloads_path, self._pack_dir, Path.home() / "Downloads"]
-
-        for src in completed:
-            key = (src.nexus_mod_id, src.nexus_file_id)
-            if key not in found:
-                for d in search_dirs:
-                    if not d.is_dir():
-                        continue
-                    vpath = watch_download_folder(d, src, accept_by_name=True)
-                    if vpath:
-                        found[key] = vpath
-                        break
-
-        if failed:
-            for src in list(failed):
+        def locate() -> None:
+            self._set_progress(0, 1, "Comprobando las descargas…", phase="Preparando instalación")
+            for src in list(completed) + list(failed):
                 key = (src.nexus_mod_id, src.nexus_file_id)
-                if key not in found:
-                    for d in search_dirs:
-                        if not d.is_dir():
-                            continue
-                        vpath = watch_download_folder(d, src, accept_by_name=True)
-                        if vpath:
-                            found[key] = vpath
-                            failed = [s for s in failed if (s.nexus_mod_id, s.nexus_file_id) != key]
-                            break
+                for d in self._search_folders():
+                    if key in found:
+                        break
+                    path = watch_download_folder(d, src, accept_by_name=True)
+                    if path:
+                        found[key] = path
+            still = [s for s in failed if (s.nexus_mod_id, s.nexus_file_id) not in found]
+            self._reset_progress()
+            self.root.after(0, self._finish_downloads, selection, found, still)
+        self._run_threaded(locate)
 
+    def _finish_downloads(self, selection, found: dict, failed: list) -> None:
         if failed:
             names = "\n".join(f"  - {s.label}" for s in failed)
             ok = messagebox.askyesno(
@@ -2065,7 +2129,7 @@ class LauncherApp:
         ):
             return
         self._cancelled = False
-        self._run_threaded(self._do_install, self.full_manifest.subset(ready), found)
+        self._run_job("instalar mods", self._do_install, self.full_manifest.subset(ready), found)
 
     def _cmd_install_mods_only(self) -> None:
         """Instala los mods ya descargados sin abrir Nexus."""
@@ -2216,9 +2280,9 @@ class LauncherApp:
     # ---------------------------------------------------------
 
     def _build_progress_bar(self) -> None:
-        pf = tk.Frame(self.canvas, bg=PAL["bg"], height=48)
+        pf = tk.Frame(self.canvas, bg=PAL["bg"], height=PROGRESS_H)
         self._progress_win = self.canvas.create_window(
-            0, 720, anchor="sw", window=pf, width=1280, height=48
+            0, 720, anchor="sw", window=pf, width=1280, height=PROGRESS_H
         )
 
         inner = tk.Frame(pf, bg=PAL["bg"])
@@ -2259,6 +2323,7 @@ class LauncherApp:
             fg=PAL["muted"], bg=PAL["bg"],
         )
         self.lbl_progress.pack(anchor="w")
+        self._progress_tick()
 
     # =========================================================
     #  LOG Y PROGRESO
@@ -2271,22 +2336,47 @@ class LauncherApp:
 
     def _set_progress(self, value: int, maximum: int, text: str = "",
                       *, phase: str = "", count: str = "") -> None:
-        def _do() -> None:
-            self.progress["maximum"] = maximum
-            self.progress["value"] = value
-            if text:
-                self.lbl_progress.configure(text=text)
-            elif maximum > 0:
-                pct = value * 100 // maximum
-                self.lbl_progress.configure(text=f"{value}/{maximum} ({pct}%)")
-            if phase:
-                self.lbl_progress_phase.configure(text=phase)
-            if count:
-                self.lbl_progress_count.configure(text=count)
-        self.root.after(0, _do)
+        """Se puede llamar desde cualquier hilo: lo pinta _progress_tick."""
+        now = time.monotonic()
+        old = self._prog or {"start": now, "changed": now, "phase": "", "count": "",
+                             "value": None, "text": ""}
+        if not text and maximum > 0:
+            text = f"{value}/{maximum} ({value * 100 // maximum}%)"
+        moved = (value, text) != (old["value"], old["text"])
+        self._prog = {
+            "value": value, "max": maximum, "text": text or old["text"],
+            "phase": phase or old["phase"], "count": count or old["count"],
+            "start": old["start"], "changed": now if moved else old["changed"],
+        }
+
+    def _progress_tick(self) -> None:
+        """Pinta el progreso 4 veces por segundo, con reloj y señal en movimiento,
+        para que se vea que sigue vivo aunque un archivo tarde minutos."""
+        p = self._prog
+        if p:
+            now = time.monotonic()
+
+            def clock(seconds: float) -> str:
+                return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+            self.progress["maximum"] = max(p["max"], 1)
+            self.progress["value"] = p["value"]
+            self.lbl_progress_phase.configure(text=p["phase"] or "Trabajando")
+            self.lbl_progress_count.configure(
+                text=" · ".join(x for x in (p["count"], clock(now - p["start"])) if x))
+            if now >= self._toast_until:
+                beat = "●○○ ○●○ ○○● ○●○".split()[int(now * 4) % 4]
+                quiet = now - p["changed"]
+                wait = (f"  (sin avances desde hace {clock(quiet)}; los archivos grandes tardan)"
+                        if quiet >= 60 else "")
+                self.lbl_progress.configure(text=f"{beat}  {p['text']}{wait}", fg=PAL["muted"])
+        self.root.after(250, self._progress_tick)
 
     def _reset_progress(self) -> None:
+        self._prog = None
+
         def _do() -> None:
+            if self._prog:
+                return
             self.progress["value"] = 0
             self.lbl_progress.configure(text="")
             self.lbl_progress_phase.configure(text="")
@@ -2295,8 +2385,13 @@ class LauncherApp:
 
     def _toast(self, msg: str, duration: int = 4000) -> None:
         def _show():
+            self._toast_until = time.monotonic() + duration / 1000
             self.lbl_progress.configure(text=msg, fg=PAL["warning"])
-            self.root.after(duration, lambda: self.lbl_progress.configure(text="", fg=PAL["muted"]))
+            self.root.after(duration, _hide)
+
+        def _hide():
+            if time.monotonic() >= self._toast_until - 0.05 and not self._prog:
+                self.lbl_progress.configure(text="", fg=PAL["muted"])
         self.root.after(0, _show)
 
     def _refresh_status(self) -> None:
@@ -2304,6 +2399,26 @@ class LauncherApp:
         self._build_status_display()
         self._refresh_pack_state()
         self._update_play_button()
+
+    def _run_job(self, name: str, fn: Callable, *args: object) -> bool:
+        """Ejecuta una tarea que toca archivos. Solo una a la vez: False si hay otra."""
+        if self._job:
+            messagebox.showinfo(
+                "Espera un momento",
+                f"Ahora mismo se está haciendo esto: {self._job}.\n"
+                "Mira la barra de abajo y prueba cuando termine.",
+                parent=self.root,
+            )
+            return False
+        self._job = name
+
+        def work() -> None:
+            try:
+                fn(*args)
+            finally:
+                self._job = None
+        self._run_threaded(work)
+        return True
 
     def _run_threaded(self, fn: Callable, *args: object) -> None:
         threading.Thread(target=fn, args=args, daemon=True).start()
@@ -2318,6 +2433,9 @@ class LauncherApp:
 
     def _cmd_recheck(self) -> None:
         """Re-detecta todo y actualiza la interfaz."""
+        if self._job:
+            self._toast(f"Espera a que termine: {self._job}.")
+            return
         self._auto_detect()
         self._detect_pack()
         cbpc_msg = ""
@@ -2389,9 +2507,9 @@ class LauncherApp:
         if not ok:
             return
 
-        self._installing = True
-        self.btn_instalar.configure(state="disabled", text=" INSTALANDO... ")
-        self._run_threaded(self._do_install_base)
+        if self._run_job("instalar mods", self._do_install_base):
+            self._installing = True
+            self.btn_instalar.configure(state="disabled", text=" INSTALANDO... ")
 
     def _do_install_base(self) -> None:
         try:
@@ -2486,7 +2604,7 @@ class LauncherApp:
                 self.manifest, self.game_info.data_dir,
                 found, staging,
                 progress_cb=lambda f, c, t: self._set_progress(
-                    c, t, f"Instalando: {f} ({c}/{t})"
+                    c, t, f, phase="Instalando mods gráficos", count=f"{c * 100 // max(t, 1)}%",
                 ),
                 cancel_check=lambda: self._cancelled,
                 unverified=unverified_base if unverified_base else None,
@@ -2604,7 +2722,7 @@ class LauncherApp:
         if not self._sync_but_better(play):
             messagebox.showinfo(
                 "Espera un momento",
-                "Se está instalando la versión de Together del server.\n"
+                f"Ahora mismo se está haciendo esto: {self._job}.\n"
                 "Mira la barra de abajo y pulsa JUGAR cuando termine.",
             )
 
@@ -2758,7 +2876,7 @@ class LauncherApp:
         if not ok:
             return
         self._cancelled = False
-        self._run_threaded(self._do_install)
+        self._run_job("instalar mods", self._do_install)
 
     def _do_install(self, selection=None, archives=None) -> None:
         manifest = self.manifest if selection is None else selection
@@ -2782,8 +2900,7 @@ class LauncherApp:
         log.info(f"INSTALL: iniciando — {n_src} archivos, {n} assets")
         self.root.after(0, lambda: self._set_progress(
             0, n, f"Preparando instalacion…",
-            phase="Instalando mods graficos",
-            count=f"0/{n} archivos",
+            phase="Instalando mods gráficos", count="0%",
         ))
         staging = self.game_info.game_dir / LAUNCHER_DIR / "staging"
         staging.mkdir(parents=True, exist_ok=True)
@@ -2792,9 +2909,7 @@ class LauncherApp:
                 manifest, self.game_info.data_dir,
                 arc, staging,
                 progress_cb=lambda f, c, t: self._set_progress(
-                    c, t, f"Instalando: {f}",
-                    phase="Instalando mods graficos",
-                    count=f"{c}/{t} archivos",
+                    c, t, f, phase="Instalando mods gráficos", count=f"{c * 100 // max(t, 1)}%",
                 ),
                 cancel_check=lambda: self._cancelled,
                 unverified=getattr(self, '_unverified_archives', None),
@@ -2869,7 +2984,8 @@ class LauncherApp:
     def _install_bodies(self, work: Path, archives: dict) -> str | None:
         """Copia los cuerpos generados e instala las fisicas. Devuelve el error."""
         self.journal, _ = bodies.install(
-            self.recipe, work / "out", self.game_info.data_dir, self._bodies_progress)
+            self.recipe, work / "out", self.game_info.data_dir, self._bodies_progress,
+            nude=bool(self._load_nude_pref()))
         cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
         if not self._check_component(cbpc):
             src = next(s for s in self.full_manifest.sources if s.nexus_mod_id == 21224)
@@ -2884,7 +3000,7 @@ class LauncherApp:
     def _cmd_verify(self) -> None:
         if not self._check_ready():
             return
-        self._run_threaded(self._do_verify)
+        self._run_job("verificar", self._do_verify)
 
     def _do_verify(self) -> None:
         """Comprueba Together + pack y muestra que falta, mod a mod."""
@@ -2926,8 +3042,8 @@ class LauncherApp:
         if not self._check_component(cbpc):
             lines.append("Opcional: físicas CBPC no instaladas.")
             lines.append("")
-        state, n_bodies = self._bodies_state()
-        if state == "parcial":
+        body_state, n_bodies = self._bodies_state()
+        if body_state == "parcial":
             lines.append(f"Cuerpos: tienes {n_bodies} de {len(self.recipe.files)} mallas del server.")
             lines.append("  → Pulsa ACTUALIZAR CUERPOS en la lista de mods.")
             lines.append("")
@@ -2948,6 +3064,11 @@ class LauncherApp:
         else:
             lines.append(f"Mods gráficos: {len(vr.ok)} archivos OK.")
 
+        if vr.errors:
+            lines.append(f"{len(vr.errors)} archivos no se han podido leer.")
+        if not comps_bad and not by_mod and (body_state == "parcial" or vr.errors):
+            messagebox.showwarning("Verificar", "\n".join(lines), parent=self.root)
+            return
         if not comps_bad and not by_mod:
             self.lbl_pack_state.configure(text="✔ Verificado OK", fg=PAL["success"])
             messagebox.showinfo("Verificar", "Todo correcto.\n\n" + "\n".join(lines),
@@ -2957,7 +3078,7 @@ class LauncherApp:
             lines.append("")
             lines.append(f"¿Reparar ahora {len(repairable)} mods con los archivos descargados?")
             if messagebox.askyesno("Verificar / Reparar", "\n".join(lines), parent=self.root):
-                self._run_threaded(self._do_repair, vr, found, unverified)
+                self._run_job("reparar mods", self._do_repair, vr, found, unverified)
             return
         if by_mod:
             lines.append("")
@@ -3015,31 +3136,60 @@ class LauncherApp:
             return
         ok = messagebox.askyesno(
             "Desinstalar mods graficos",
-            f"Se eliminaran {len(journal.entries)} archivos de texturas.\n"
-            "Skyrim volvera a su aspecto original.\n\n"
+            f"Se quitarán {len({e.data_path for e in journal.entries})} archivos de los mods gráficos.\n"
+            "Se devolverán los que tuvieras antes de instalarlos.\n\n"
             "¿Continuar?",
             parent=self.root,
         )
         if not ok:
             return
-        self._run_threaded(self._do_uninstall_mods, journal)
+        self._run_job("desinstalar mods", self._do_uninstall_mods)
 
-    def _do_uninstall_mods(self, journal: Journal) -> None:
-        self._log("Desinstalando mods graficos...")
-        removed = 0
-        for entry in journal.entries:
-            target = self.game_info.data_dir / entry.data_path
-            if target.is_file():
-                try:
-                    target.unlink()
-                    removed += 1
-                except OSError:
-                    pass
-        journal.clear()
+    def _do_uninstall_mods(self) -> None:
+        """Quita lo que puso el launcher y devuelve los archivos que habia antes."""
+        try:
+            # Se lee aqui: mientras se confirmaba pudo terminar otra instalacion
+            journal = Journal.load(self.game_info.game_dir)
+            if not journal:
+                return
+            result = revert_pack(
+                self.game_info.data_dir, journal,
+                progress_cb=lambda c, t: self._set_progress(
+                    c, t, f"Quitando archivos… {c} de {t}", phase="Desinstalando mods gráficos",
+                    count=f"{c * 100 // max(t, 1)}%"),
+            )
+        except GameRunningError:
+            self._reset_progress()
+            self.root.after(0, lambda: messagebox.showwarning(
+                "Juego abierto", "Cierra Skyrim y Together antes de desinstalar.", parent=self.root))
+            return
+        except Exception as e:
+            log.exception("UNINSTALL: error")
+            msg = f"{type(e).__name__}: {e}"
+            self._reset_progress()
+            self.root.after(0, lambda: messagebox.showerror("Desinstalar", msg, parent=self.root))
+            return
+        # Lo que no se ha podido quitar conserva su apunte y la copia del original
+        pending = {p for p, _ in result.errors} | {
+            p for p, why in result.skipped if why != "ya no existe"}
+        log.info(f"UNINSTALL: quitados={len(result.removed)} restaurados={len(result.restored)} "
+                 f"pendientes={len(pending)} errores={result.errors[:5]}")
+        if pending:
+            journal.entries = [e for e in journal.entries if e.data_path in pending]
+            journal.save()
+        else:
+            journal.clear()
+        shutil.rmtree(bodies.CACHE_DIR, ignore_errors=True)
         self.journal = None
-        self._log(f"Desinstalacion completada: {removed} archivos eliminados.")
-        self.root.after(0, self._refresh_status)
+        text = f"Quitados {len(result.removed)} archivos."
+        if result.restored:
+            text += f"\nDevueltos {len(result.restored)} archivos que tenías antes."
+        if pending:
+            text += (f"\n\n{len(pending)} archivos no se han tocado porque otro programa los "
+                     "cambió después o no se han podido leer.")
         self._reset_progress()
+        self.root.after(0, self._refresh_status)
+        self.root.after(0, lambda: messagebox.showinfo("Desinstalar", text, parent=self.root))
 
     def _cmd_revert(self) -> None:
         if not self._check_ready():
@@ -3055,7 +3205,7 @@ class LauncherApp:
         )
         if not ok:
             return
-        self._run_threaded(self._do_revert, journal)
+        self._run_job("desinstalar mods", self._do_revert, journal)
 
     def _do_revert(self, journal: Journal) -> None:
         self._log("Revirtiendo...")
@@ -3144,6 +3294,15 @@ class LauncherApp:
         close_btn.bind("<Button-1>", lambda _: banner.pack_forget())
 
     def _start_update(self, exe_url: str) -> None:
+        if self._job:
+            messagebox.showinfo(
+                "Espera un momento",
+                f"Ahora mismo se está haciendo esto: {self._job}.\n"
+                "Actualiza el launcher cuando termine.",
+                parent=self.root,
+            )
+            return
+        self._job = "actualizar el launcher"
         if hasattr(self, "_update_btn"):
             self._update_btn.configure(state="disabled", text="  DESCARGANDO...  ")
         threading.Thread(
@@ -3193,6 +3352,7 @@ class LauncherApp:
             self.root.after(0, lambda: self._update_failed(msg))
 
     def _update_failed(self, error: str) -> None:
+        self._job = None
         if hasattr(self, "_update_btn"):
             self._update_btn.configure(state="normal", text="  REINTENTAR  ")
         messagebox.showerror(
@@ -3226,11 +3386,11 @@ class LauncherApp:
 
         Devuelve False si ya hay una actualizacion en marcha.
         """
-        if self._bb_busy:
+        if self._job:
             return False
         if not self.game_info:
             return True
-        self._bb_busy = True
+        self._job = "actualizar But Better"
         data_dir = self.game_info.data_dir
 
         def work() -> None:
@@ -3250,7 +3410,7 @@ class LauncherApp:
             self.root.after(0, done, error, changed)
 
         def done(error: str | None, changed: int) -> None:
-            self._bb_busy = False
+            self._job = None
             if changed:
                 self._refresh_status()
             if then is None:
@@ -3326,177 +3486,32 @@ class LauncherApp:
         if not ok:
             return
 
-        if self._bb_busy:
-            messagebox.showinfo("Espera un momento", "Se está actualizando But Better. Prueba en unos segundos.")
-            return
-        self._bb_busy = True
-        self.btn_tbb_install.configure(state="disabled", text="  INSTALANDO...  ")
-        self._run_threaded(self._do_tbb_install)
+        if self._run_job("instalar Together", self._do_tbb_install):
+            self.btn_tbb_install.configure(state="disabled", text="  INSTALANDO...  ")
 
     TBB_DRIVE_ID = "1xBViK324YEEuKmOYisArU-Hp3YTLXdh2"
-    TBB_DRIVE_ZIP = "SkyrimTogetherButBetter-Completo.zip"
 
     def _do_tbb_install(self) -> None:
-        """Descarga desde Drive e instala todo en el directorio de Skyrim."""
-        import zipfile
-        import re
-
-        tbb_dir = get_tbb_dir(self._pack_dir)
-        tbb_dir.mkdir(parents=True, exist_ok=True)
+        """Descarga el paquete de Drive e instala todo en Skyrim."""
         game_dir = self.game_info.game_dir
         data_dir = self.game_info.data_dir
-
+        work = _LOG_DIR / "together-tmp"
         try:
-            # -- Fase 1: Descargar paquete --
-            zip_path = tbb_dir / self.TBB_DRIVE_ZIP
-            if not self._tbb_has_content(tbb_dir):
-                self._set_progress(0, 100, "Conectando con Google Drive…",
-                                   phase="Instalando Together But Better",
-                                   count="Paso 1 de 2: Descarga")
+            shutil.rmtree(work, ignore_errors=True)
+            work.mkdir(parents=True)
 
-                url = f"https://drive.google.com/uc?export=download&id={self.TBB_DRIVE_ID}"
-                req = urllib.request.Request(url, headers={"User-Agent": "SkyrimTogetherLauncher"})
-                with urllib.request.urlopen(req, timeout=30) as resp:
-                    content_type = resp.headers.get("Content-Type", "")
-                    data = resp.read()
+            def step(c: int, t: int, text: str) -> None:
+                self._set_progress(c, t, text, phase="Instalando Together", count=f"{c}%")
 
-                if content_type.startswith("text/html") or b"confirm=" in data:
-                    confirm_match = re.search(rb'confirm=([0-9A-Za-z_-]+)', data)
-                    confirm_url = None
-                    if confirm_match:
-                        token = confirm_match.group(1).decode()
-                        confirm_url = f"https://drive.google.com/uc?export=download&confirm={token}&id={self.TBB_DRIVE_ID}"
-                        uuid_match = re.search(rb'name="uuid"\s+value="([^"]+)"', data)
-                        if uuid_match:
-                            confirm_url += f"&uuid={uuid_match.group(1).decode()}"
-                    else:
-                        confirm_url = f"https://drive.google.com/uc?export=download&confirm=t&id={self.TBB_DRIVE_ID}"
-                    self._set_progress(2, 100, "Descargando paquete completo...")
-                    req2 = urllib.request.Request(confirm_url, headers={"User-Agent": "SkyrimTogetherLauncher"})
-                    with urllib.request.urlopen(req2, timeout=600) as resp2:
-                        total = int(resp2.headers.get("Content-Length", 0))
-                        downloaded = 0
-                        chunks = []
-                        while True:
-                            chunk = resp2.read(256 * 1024)
-                            if not chunk:
-                                break
-                            chunks.append(chunk)
-                            downloaded += len(chunk)
-                            if total > 0:
-                                pct = int(3 + downloaded * 47 / total)
-                                mb = downloaded // (1024 * 1024)
-                                total_mb = total // (1024 * 1024)
-                                self._set_progress(pct, 100, f"Descargando: {mb}/{total_mb} MB")
-                        data = b"".join(chunks)
+            def downloaded(done: int, total: int) -> None:
+                size = f" de {total / 1048576:.0f}" if total else ""
+                step(done * 50 // total if total else 0, 100,
+                     f"Descargando de Google Drive… {done / 1048576:.0f}{size} MB")
 
-                self._set_progress(50, 100, f"Guardando ({len(data) // 1024 // 1024} MB)...")
-                zip_path.write_bytes(data)
-                log.info(f"TBB: descargado {len(data)} bytes")
-
-                is_zip = data[:4] in (b'PK\x03\x04', b'PK\x05\x06')
-                is_7z = data[:6] == b'7z\xbc\xaf\x27\x1c'
-                if len(data) < 10000 or not (is_zip or is_7z):
-                    zip_path.unlink(missing_ok=True)
-                    raise RuntimeError(
-                        "Google Drive no devolvio un archivo valido.\n"
-                        "Descarga el paquete manualmente desde el enlace de abajo."
-                    )
-
-                self._set_progress(55, 100, "Extrayendo paquete...")
-                if is_7z:
-                    extract_all(zip_path, tbb_dir)
-                else:
-                    with zipfile.ZipFile(zip_path, 'r') as zf:
-                        members = zf.namelist()
-                        for idx, member in enumerate(members):
-                            zf.extract(member, tbb_dir)
-                            if idx % 20 == 0:
-                                pct = int(55 + idx * 10 / max(len(members), 1))
-                                self._set_progress(pct, 100, f"Extrayendo: {idx}/{len(members)} archivos")
-                zip_path.unlink(missing_ok=True)
-                log.info(f"TBB: extraido en {tbb_dir}")
-
-            # -- Fase 2: Instalar componentes --
-            self._set_progress(70, 100, "Instalando componentes…",
-                               phase="Instalando Together But Better",
-                               count="Paso 2 de 2: Instalacion")
-            installed = []
-            errors = []
-
-            def _extract_archive(archive_path: Path, dest: Path) -> None:
-                extract_all(archive_path, dest)
-
-            all_zips = list(tbb_dir.rglob("*.zip")) + list(tbb_dir.rglob("*.7z"))
-            all_files = list(tbb_dir.rglob("*"))
-
-            # SKSE: buscar dlls/exes sueltos o dentro de un zip
-            skse_files = [
-                f for f in all_files
-                if f.is_file() and f.name.lower() in (
-                    "skse64_loader.exe", "skse64_1_6_1170.dll",
-                    "skse64_steam_loader.dll",
-                )
-            ]
-            if not skse_files:
-                for z in all_zips:
-                    if "skse" in z.name.lower():
-                        try:
-                            self._set_progress(72, 100, f"Extrayendo {z.name}...")
-                            tmp_skse = tbb_dir / "_skse_tmp"
-                            tmp_skse.mkdir(exist_ok=True)
-                            _extract_archive(z, tmp_skse)
-                            for f in tmp_skse.rglob("*"):
-                                if f.is_file() and f.suffix.lower() in (".dll", ".exe") and "skse" in f.name.lower():
-                                    dest = game_dir / f.name
-                                    shutil.copy2(f, dest)
-                                    skse_files.append(dest)
-                                    log.info(f"TBB: SKSE extraido: {f.name}")
-                            shutil.rmtree(tmp_skse, ignore_errors=True)
-                            installed.append("SKSE64")
-                        except Exception as e:
-                            errors.append(f"SKSE: {e}")
-                        break
-            else:
-                for f in skse_files:
-                    dest = game_dir / f.name
-                    if not dest.exists() or f.stat().st_size != dest.stat().st_size:
-                        shutil.copy2(f, dest)
-                        log.info(f"TBB: SKSE copiado: {f.name}")
-                installed.append("SKSE64")
-
-            # AddressLibrary
-            addr_zip = next((z for z in all_zips if "addresslibrary" in z.name.lower() or "address library" in z.name.lower()), None)
-            if addr_zip:
-                try:
-                    self._set_progress(78, 100, "Instalando Address Library...")
-                    _extract_archive(addr_zip, data_dir)
-                    installed.append("Address Library")
-                    log.info("TBB: Address Library instalado")
-                except Exception as e:
-                    errors.append(f"Address Library: {e}")
-
-            # Together Reborn
-            reborn_zip = next((z for z in all_zips if "reborn" in z.name.lower() and "together" in z.name.lower()), None)
-            if reborn_zip:
-                try:
-                    self._set_progress(85, 100, "Instalando Together Reborn...")
-                    _extract_archive(reborn_zip, game_dir)
-                    installed.append("Together Reborn")
-                    log.info("TBB: Together Reborn instalado")
-                except Exception as e:
-                    errors.append(f"Together Reborn: {e}")
-
-            # Together But Better
-            tbb_zip = next((z for z in all_zips if "butbetter" in z.name.lower().replace(" ", "") or ("together" in z.name.lower() and "better" in z.name.lower())), None)
-            if tbb_zip:
-                try:
-                    self._set_progress(92, 100, "Instalando Together But Better...")
-                    _extract_archive(tbb_zip, game_dir)
-                    installed.append("Together But Better")
-                    log.info("TBB: Together But Better instalado")
-                except Exception as e:
-                    errors.append(f"Together But Better: {e}")
+            step(0, 100, "Conectando con Google Drive…")
+            package = work / "paquete.zip"
+            drive.download(self.TBB_DRIVE_ID, package, downloaded)
+            installed, errors = install_package(package, work, game_dir, data_dir, step)
 
             # El paquete de Drive puede traer un But Better mas viejo que el del server
             try:
@@ -3536,26 +3551,20 @@ class LauncherApp:
 
         except Exception as e:
             log.error(f"TBB install: {e}")
+            msg = str(e)
             self.root.after(0, lambda: messagebox.showerror(
                 "Error",
-                f"Error instalando Together:\n{e}\n\n"
+                f"Error instalando Together:\n{msg}\n\n"
                 "Puedes descargar el paquete manualmente desde:\n"
                 f"https://drive.google.com/file/d/{self.TBB_DRIVE_ID}/view",
                 parent=self.root,
             ))
         finally:
-            self._bb_busy = False
+            shutil.rmtree(work, ignore_errors=True)
+            self._reset_progress()
             self.root.after(0, lambda: self.btn_tbb_install.configure(
                 state="normal", text="  INSTALAR / ACTUALIZAR TOGETHER  ",
             ))
-
-    def _tbb_has_content(self, tbb_dir: Path) -> bool:
-        """Comprueba si ya hay contenido descargado (zips o dlls)."""
-        return (
-            any(tbb_dir.rglob("*.zip"))
-            or any(tbb_dir.rglob("*.7z"))
-            or any(f for f in tbb_dir.rglob("*.dll") if "skse" in f.name.lower())
-        )
 
     def run(self) -> None:
         self._check_update()
