@@ -16,7 +16,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.5.3"
+LAUNCHER_VERSION = "1.5.4"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -45,6 +45,7 @@ from .core.launcher import (
 )
 from .core.nexus import DownloadTracker, open_nexus_page, NexusDownloadQueue, watch_download_folder
 from .mod_catalog import get_mod_info, get_categories_with_mods
+from .core import self_update
 from .core.safety import is_game_process_running
 from .core.tbb_updater import check_tbb_update, download_tbb_scripts, is_tbb_installed, get_tbb_dir
 from .core.verifier import verify_pack, repair_pack, revert_pack
@@ -121,19 +122,6 @@ def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
     return Path(__file__).parent.parent
-
-
-def _clean_child_env() -> dict[str, str]:
-    """Entorno para relanzar el exe: sin esto el nuevo proceso busca
-    python313.dll en la carpeta _MEI del proceso viejo, ya borrada."""
-    mei = getattr(sys, "_MEIPASS", None)
-    env = {
-        k: v for k, v in os.environ.items()
-        if not k.upper().startswith(("_PYI_", "_MEIPASS"))
-        and not (mei and mei.lower() in v.lower())
-    }
-    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    return env
 
 
 def _res_dir() -> Path:
@@ -223,14 +211,9 @@ class LauncherApp:
     def _cleanup_update_files(self) -> None:
         if not getattr(sys, "frozen", False):
             return
-        exe = Path(sys.executable)
-        for suffix in (".old.exe", ".update.exe", ".update.bat"):
-            f = exe.with_suffix(suffix)
-            if f.is_file():
-                try:
-                    f.unlink()
-                except Exception:
-                    pass
+        threading.Thread(
+            target=self_update.cleanup, args=(Path(sys.executable),), daemon=True,
+        ).start()
 
     # ---------------------------------------------------------
     # Bienvenida para nuevos usuarios
@@ -2989,12 +2972,12 @@ class LauncherApp:
         ).start()
 
     def _download_and_replace(self, exe_url: str) -> None:
-        import subprocess
+        tmp_path: Path | None = None
         try:
             current_exe = Path(sys.executable)
             log.info(f"UPDATE: descargando desde {exe_url}")
             log.info(f"UPDATE: exe actual = {current_exe}")
-            tmp_path = current_exe.with_suffix(".update.exe")
+            tmp_path = self_update.new_download_path()
             req = urllib.request.Request(exe_url)
             with urllib.request.urlopen(req, timeout=300) as resp:
                 total = int(resp.headers.get("Content-Length", 0))
@@ -3012,50 +2995,23 @@ class LauncherApp:
                                 text=f"  DESCARGANDO {p}%  ",
                             ))
             log.info(f"UPDATE: descarga completa ({downloaded} bytes)")
-            if downloaded < 1_000_000:
-                raise RuntimeError(f"Archivo demasiado pequeno ({downloaded} bytes)")
-            old_path = current_exe.with_suffix(".old.exe")
-            bat = current_exe.with_suffix(".update.bat")
-            bat.write_text(
-                f'@echo off\r\n'
-                f'ping 127.0.0.1 -n 5 >nul\r\n'
-                f'if exist "{old_path}" del /f "{old_path}" >nul 2>&1\r\n'
-                f'set retries=0\r\n'
-                f':retry\r\n'
-                f'move /y "{current_exe}" "{old_path}" >nul 2>&1\r\n'
-                f'if errorlevel 1 (\r\n'
-                f'  set /a retries+=1\r\n'
-                f'  if %retries% GEQ 15 (\r\n'
-                f'    echo ERROR: no se pudo reemplazar el exe.\r\n'
-                f'    pause\r\n'
-                f'    exit /b 1\r\n'
-                f'  )\r\n'
-                f'  ping 127.0.0.1 -n 2 >nul\r\n'
-                f'  goto retry\r\n'
-                f')\r\n'
-                f'move /y "{tmp_path}" "{current_exe}" >nul 2>&1\r\n'
-                f'if errorlevel 1 (\r\n'
-                f'  move /y "{old_path}" "{current_exe}" >nul 2>&1\r\n'
-                f'  pause\r\n'
-                f'  exit /b 1\r\n'
-                f')\r\n'
-                f'del /f "{old_path}" >nul 2>&1\r\n'
-                f'del /f "{tmp_path}" >nul 2>&1\r\n'
-                f'set PYINSTALLER_RESET_ENVIRONMENT=1\r\n'
-                f'start "" "{current_exe}"\r\n'
-                f'(goto) 2>nul & del "%~f0"\r\n',
-                encoding="utf-8",
-            )
-            log.info("UPDATE: lanzando bat de actualizacion")
-            subprocess.Popen(
-                ["cmd", "/c", str(bat)],
-                creationflags=0x00000008,
-                env=_clean_child_env(),
-            )
+            with open(tmp_path, "rb") as f:
+                is_exe = f.read(2) == b"MZ"
+            if downloaded < 1_000_000 or not is_exe or (total and downloaded != total):
+                raise RuntimeError(f"Descarga incompleta ({downloaded} de {total} bytes)")
+            self_update.swap_exe(tmp_path, current_exe)
+            log.info("UPDATE: exe sustituido, relanzando")
+            self_update.relaunch(current_exe)
             self.root.after(0, self.root.destroy)
         except Exception as e:
             log.error(f"UPDATE: error: {e}")
-            self.root.after(0, lambda: self._update_failed(str(e)))
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            msg = str(e)
+            self.root.after(0, lambda: self._update_failed(msg))
 
     def _update_failed(self, error: str) -> None:
         if hasattr(self, "_update_btn"):
@@ -3341,6 +3297,8 @@ class LauncherApp:
 
 
 def main() -> None:
+    if getattr(sys, "frozen", False) and self_update.heal_update_name(Path(sys.executable)):
+        return
     app = LauncherApp()
     app.run()
 
