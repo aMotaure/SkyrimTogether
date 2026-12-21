@@ -64,7 +64,8 @@ def check_no_symlink(path: Path) -> bool:
 def is_game_process_running() -> bool:
     import subprocess
     names = ("SkyrimSE.exe", "SkyrimSE_BE.exe", "SkyrimTogether.exe",
-             "SkyrimTogetherServer.exe")
+             "SkyrimTogetherServer.exe", "SkyrimTogetherButBetter.exe",
+             "SkyrimTogetherButBetterServer.exe")
     try:
         result = subprocess.run(
             ["tasklist", "/FO", "CSV", "/NH"],

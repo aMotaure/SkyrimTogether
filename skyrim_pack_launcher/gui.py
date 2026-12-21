@@ -16,7 +16,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.6.0"
+LAUNCHER_VERSION = "1.6.1"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -45,7 +45,7 @@ from .core.launcher import (
 )
 from .core.nexus import DownloadTracker, open_nexus_page, NexusDownloadQueue, watch_download_folder
 from .mod_catalog import get_mod_info, get_categories_with_mods
-from .core import bodies, self_update
+from .core import bodies, but_better, self_update
 from .core.safety import is_game_process_running
 from .core.tbb_updater import check_tbb_update, download_tbb_scripts, is_tbb_installed, get_tbb_dir
 from .core.verifier import verify_pack, repair_pack, revert_pack
@@ -183,6 +183,7 @@ class LauncherApp:
         self.together_zip: Path | None = None
         self._cancelled = False
         self._installing = False
+        self._bb_busy = False
         self._images: dict[str, ImageTk.PhotoImage] = {}
         self._resize_job: str | None = None
         self._current_page = "inicio"
@@ -1216,7 +1217,7 @@ class LauncherApp:
         tk.Label(
             page,
             text="Instala SKSE, Address Library, Together Reborn\n"
-                 "y But Better v1.4.3 desde este launcher.",
+                 "y But Better en la misma versión que el server.",
             font=(F_UI, 9), fg=PAL["muted"], bg=PAL["panel"],
             justify="left",
         ).pack(anchor="w", pady=(2, 6))
@@ -2591,10 +2592,21 @@ class LauncherApp:
             messagebox.showerror("Error", msg)
             return
 
-        try:
-            launch_together(exe)
-        except Exception as e:
-            messagebox.showerror("Error", str(e))
+        game_dir = self.game_info.game_dir
+
+        def play() -> None:
+            # Se busca otra vez: actualizar But Better puede haber creado su exe
+            try:
+                launch_together(find_together_exe(game_dir) or exe)
+            except Exception as e:
+                messagebox.showerror("Error", str(e))
+
+        if not self._sync_but_better(play):
+            messagebox.showinfo(
+                "Espera un momento",
+                "Se está instalando la versión de Together del server.\n"
+                "Mira la barra de abajo y pulsa JUGAR cuando termine.",
+            )
 
     def _cmd_select_game(self) -> None:
         folder = filedialog.askdirectory(
@@ -3209,6 +3221,81 @@ class LauncherApp:
                 log.warning(f"TBB check: {e}")
         threading.Thread(target=_do_check, daemon=True).start()
 
+    def _sync_but_better(self, then: Callable[[], None] | None = None) -> bool:
+        """Pone But Better en la version del server y despues llama a `then`.
+
+        Devuelve False si ya hay una actualizacion en marcha.
+        """
+        if self._bb_busy:
+            return False
+        if not self.game_info:
+            return True
+        self._bb_busy = True
+        data_dir = self.game_info.data_dir
+
+        def work() -> None:
+            error: str | None = None
+            changed = 0
+            try:
+                changed = self._update_but_better(data_dir)
+            except GameRunningError:
+                error = "Cierra Skyrim y Together para poder actualizar But Better."
+            except PermissionError as e:
+                log.exception("BB: sin permiso")
+                error = ("Windows no deja cambiar los archivos. Cierra el juego y abre el "
+                         f"launcher como administrador.\n\n{e}")
+            except Exception as e:
+                log.exception("BB: error")
+                error = str(e)
+            self.root.after(0, done, error, changed)
+
+        def done(error: str | None, changed: int) -> None:
+            self._bb_busy = False
+            if changed:
+                self._refresh_status()
+            if then is None:
+                if error:
+                    self._toast(f"But Better sin actualizar: {error.splitlines()[0]}", 12000)
+                return
+            if error and not messagebox.askyesno(
+                "But Better sin actualizar",
+                f"No se ha podido poner la versión del server:\n{error}\n\n"
+                "Es posible que el server no te deje entrar. ¿Abrir el juego igualmente?",
+                parent=self.root,
+            ):
+                return
+            then()
+
+        self._run_threaded(work)
+        return True
+
+    def _update_but_better(self, data_dir: Path) -> int:
+        """Compara con la version del server y actualiza si hace falta."""
+        def check_closed() -> None:
+            if is_game_process_running():
+                raise GameRunningError()
+
+        target, confirmed = but_better.server_target(_data_dir() / "but-better.json")
+        if not is_game_process_running():
+            but_better.clean(data_dir)
+        state = but_better.state(data_dir, target)
+        log.info(f"BB: server={target.version} (confirmada={confirmed}), estado={state}")
+        # Sin confirmar no se cambia una instalada: podria ser mas nueva que la incluida
+        if state != "falta" and not (state == "vieja" and confirmed):
+            return 0
+        check_closed()
+        try:
+            n = but_better.update(
+                data_dir, target,
+                lambda c, t, text: self._set_progress(
+                    c, t, text, phase="Actualizando But Better", count=f"{c}%"),
+                check_closed,
+            )
+        finally:
+            self._reset_progress()
+        self._toast(f"✔ But Better actualizado a la {target.version}, la del server.", 10000)
+        return n
+
     def _show_tbb_status(self, installed: bool) -> None:
         if installed:
             self._status_label(
@@ -3239,6 +3326,10 @@ class LauncherApp:
         if not ok:
             return
 
+        if self._bb_busy:
+            messagebox.showinfo("Espera un momento", "Se está actualizando But Better. Prueba en unos segundos.")
+            return
+        self._bb_busy = True
         self.btn_tbb_install.configure(state="disabled", text="  INSTALANDO...  ")
         self._run_threaded(self._do_tbb_install)
 
@@ -3407,6 +3498,14 @@ class LauncherApp:
                 except Exception as e:
                     errors.append(f"Together But Better: {e}")
 
+            # El paquete de Drive puede traer un But Better mas viejo que el del server
+            try:
+                if self._update_but_better(data_dir) and "Together But Better" not in installed:
+                    installed.append("Together But Better")
+            except Exception as e:
+                log.exception("BB: error tras instalar Together")
+                errors.append(f"Versión de But Better: {e}")
+
             # -- Fase 3: Resultado --
             self._set_progress(100, 100, "Instalacion completada")
             if errors:
@@ -3445,6 +3544,7 @@ class LauncherApp:
                 parent=self.root,
             ))
         finally:
+            self._bb_busy = False
             self.root.after(0, lambda: self.btn_tbb_install.configure(
                 state="normal", text="  INSTALAR / ACTUALIZAR TOGETHER  ",
             ))
@@ -3460,6 +3560,7 @@ class LauncherApp:
     def run(self) -> None:
         self._check_update()
         self._check_tbb_update()
+        self.root.after(1500, self._sync_but_better)
         self.root.mainloop()
 
 
