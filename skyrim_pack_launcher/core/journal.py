@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import time
 from dataclasses import dataclass, field, asdict
@@ -22,6 +23,7 @@ class JournalEntry:
     backup_rel: str | None = None
     timestamp: float = 0.0
     exact: bool = False     # installed_sha256 es el del archivo copiado (desde v1.6.2)
+    previous_sha256: str | None = None  # lo nuestro que habia antes, mientras dura un cambio
 
     def __post_init__(self) -> None:
         if self.timestamp == 0.0:
@@ -49,7 +51,7 @@ class Journal:
         return self.launcher_dir / JOURNAL_FILE
 
     def ensure_dirs(self) -> None:
-        self.launcher_dir.mkdir(exist_ok=True)
+        self.launcher_dir.mkdir(parents=True, exist_ok=True)
         self.backup_dir.mkdir(exist_ok=True)
 
     def record_created(self, data_path: str, sha256: str) -> None:
@@ -92,17 +94,21 @@ class Journal:
             "game_dir": str(self.game_dir),
             "started": self.started,
             "completed": self.completed,
-            "entries": [asdict(e) for e in self.entries],
+            "entries": [
+                {k: v for k, v in asdict(e).items() if k != "previous_sha256" or v}
+                for e in self.entries],
         }
         tmp = self.journal_path.with_suffix(".tmp")
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
         tmp.replace(self.journal_path)
         self._dirty = False
 
     @classmethod
     def load(cls, game_dir: Path) -> Journal | None:
-        jp = game_dir / LAUNCHER_DIR / JOURNAL_FILE
+        jp = cls(game_dir=game_dir).journal_path
         if not jp.is_file():
             return None
         with open(jp, "r", encoding="utf-8") as f:

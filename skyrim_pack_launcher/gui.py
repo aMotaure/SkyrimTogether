@@ -16,7 +16,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.6.2"
+LAUNCHER_VERSION = "1.8.0"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -45,8 +45,8 @@ from .core.launcher import (
 )
 from .core.nexus import DownloadTracker, open_nexus_page, NexusDownloadQueue, watch_download_folder
 from .mod_catalog import get_mod_info, get_categories_with_mods
-from .core import bodies, but_better, drive, self_update
-from .core.together_install import install_package
+from .core import bodies, but_better, drive, men, obody, self_update
+from .core.together_install import clear_half_done, install_package, is_half_done
 from .core.safety import is_game_process_running
 from .core.tbb_updater import check_tbb_update, download_tbb_scripts, is_tbb_installed
 from .core.verifier import verify_pack, repair_pack, revert_pack
@@ -385,6 +385,8 @@ class LauncherApp:
             )
             self.manifest = self.full_manifest.core()
             self.recipe = bodies.BodiesRecipe.load(d / "SkyrimT-Bodies.json")
+            self.men = men.MenRecipe.load(d / "SkyrimT-Men.json")
+            self.obody = obody.ObodyRecipe.load(d / "SkyrimT-OBody.json")
         except Exception:
             log.exception("MANIFEST: no se pudo cargar")
 
@@ -393,7 +395,10 @@ class LauncherApp:
         if not self.game_info or not self.recipe or not self.full_manifest:
             return "no", 0
         data = self.game_info.data_dir
-        n = bodies.installed_count(self.recipe, data)
+        layer = self.men.body["files"] if self._men_state() != "no" else None
+        n = bodies.installed_count(self.recipe, data, layer)
+        if bodies.installed_style(data) is None:
+            return "parcial", n     # se corto a mitad, aunque haya copiado muy pocas
         if n == len(self.recipe.files):
             return "ok", n
         if n > len(self.recipe.files) // 2:
@@ -403,7 +408,8 @@ class LauncherApp:
         except OSError:
             return "no", n
         known = {self.recipe.files[bodies.FEMALE_BODY],
-                 self.recipe.nude["files"][bodies.FEMALE_BODY]} | {
+                 self.recipe.nude["files"][bodies.FEMALE_BODY],
+                 *self.recipe.previous_female_sizes} | {
             a.size_bytes for s in self.full_manifest.optional_sources()
             for a in self.full_manifest.assets_for_source(s.nexus_mod_id, s.nexus_file_id)
             if a.data_path.lower() == bodies.FEMALE_BODY
@@ -411,7 +417,16 @@ class LauncherApp:
         return ("parcial" if size in known else "no"), n
 
     def _verify_manifest(self) -> PackManifest:
-        return self._keep_bodies(self.manifest)
+        base = self._keep_bodies(self.manifest)
+        layer: frozenset[str] = frozenset()
+        if self._men_state() != "no":
+            layer |= self.men.paths()
+        if self._obody_state() != "no":
+            layer |= self.obody.paths()
+        if not layer:
+            return base
+        assets = [a for a in base.assets if a.data_path.lower() not in layer]
+        return replace(base, assets=assets, asset_count=len(assets))
 
     def _keep_bodies(self, base: PackManifest) -> PackManifest:
         """Quita del pack base las rutas que los cuerpos instalados han sustituido."""
@@ -427,8 +442,11 @@ class LauncherApp:
         skip = set()
         for a in base.assets:
             path = a.data_path.lower()
+            if path in self.recipe.files:
+                skip.add(id(a))     # aunque falte: la del pack base no encaja con el resto
+                continue
             opts = optional_paths.get(path, set())
-            if not opts and path not in self.recipe.files:
+            if not opts:
                 continue
             target = data / a.data_path
             if not target.is_file():
@@ -1070,6 +1088,8 @@ class LauncherApp:
             return False
         gd = self.game_info.game_dir
         dd = self.game_info.data_dir
+        if not comp.get("optional") and is_half_done(gd):
+            return False
         if comp["check_in"] == "game_dir":
             return (gd / comp["check_file"]).is_file()
         elif comp["check_in"] == "together_dir":
@@ -1385,6 +1405,19 @@ class LauncherApp:
                 highlightbackground=PAL["accent"], highlightthickness=1,
             )
             box.pack(fill="x", pady=(0, 6))
+            styles_row = tk.Frame(box, bg=PAL["bg"])
+            styles_row.pack(side="bottom", fill="x", padx=4, pady=(0, 4))
+            tk.Label(styles_row, text="Estilo:", font=(F_UI, 8, "bold"),
+                     fg=PAL["text"], bg=PAL["bg"]).pack(side="left", padx=(4, 2))
+            self.var_style = tk.StringVar(value=self._load_style_pref())
+            for key, style in self.recipe.styles.items():
+                tk.Radiobutton(
+                    styles_row, text=style["label"], value=key, variable=self.var_style,
+                    command=self._cmd_style,
+                    font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
+                    activeforeground=PAL["text"], activebackground=PAL["bg"],
+                    bd=0, highlightthickness=0, cursor="hand2",
+                ).pack(side="left", padx=(0, 6))
             self.btn_bodies = tk.Button(
                 box, text="", font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["accent"],
                 activeforeground=PAL["bg"], activebackground=PAL["success"],
@@ -1401,17 +1434,33 @@ class LauncherApp:
                 justify="left", wraplength=290,
             )
             self.lbl_bodies.pack(anchor="w", padx=8)
-            pref = self._load_nude_pref()
-            if pref is None:
-                pref = bool(self.game_info) and bodies.is_nude(self.recipe, self.game_info.data_dir)
-            self.var_nude = tk.BooleanVar(value=pref)
+            self.var_nude = tk.BooleanVar(value=bool(
+                self._load_nude_pref() if self._wanted_nude is None else self._wanted_nude))
             tk.Checkbutton(
                 box, text="Mujeres sin ropa interior (desnudo completo)",
                 variable=self.var_nude, command=self._cmd_nude,
                 font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
                 activeforeground=PAL["text"], activebackground=PAL["bg"],
                 bd=0, highlightthickness=0, cursor="hand2",
-            ).pack(anchor="w", padx=4, pady=(0, 4))
+            ).pack(anchor="w", padx=4)
+            if self.men:
+                self.var_men = tk.BooleanVar(value=self._men_state() != "no")
+                self.chk_men = tk.Checkbutton(
+                    box, text="", variable=self.var_men, command=self._cmd_men,
+                    font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
+                    activeforeground=PAL["text"], activebackground=PAL["bg"],
+                    bd=0, highlightthickness=0, cursor="hand2",
+                )
+                self.chk_men.pack(anchor="w", padx=4)
+            if self.obody:
+                self.var_obody = tk.BooleanVar(value=self._obody_state() != "no")
+                self.chk_obody = tk.Checkbutton(
+                    box, text="", variable=self.var_obody, command=self._cmd_obody,
+                    font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
+                    activeforeground=PAL["text"], activebackground=PAL["bg"],
+                    bd=0, highlightthickness=0, cursor="hand2",
+                )
+                self.chk_obody.pack(anchor="w", padx=4)
             self._refresh_bodies_box()
 
         # Barra de seleccion + boton instalar
@@ -1708,10 +1757,44 @@ class LauncherApp:
     def _refresh_bodies_box(self) -> None:
         if not hasattr(self, "btn_bodies"):
             return
+        if hasattr(self, "chk_men"):
+            men_state = self._men_state()
+            self.var_men.set(men_state != "no")
+            self.chk_men.configure(
+                text="Hombres sin ropa interior (desnudo completo)" if men_state != "parcial"
+                else "Hombres: quedó a medias. Desmárcala y vuelve a marcarla.",
+                fg=PAL["warning"] if men_state == "parcial" else PAL["text"])
+        if hasattr(self, "chk_obody"):
+            ob_state = self._obody_state()
+            self.var_obody.set(ob_state != "no")
+            self.chk_obody.configure(
+                text="Cuerpos distintos en cada NPC (RaceMenu + OBody)" if ob_state != "parcial"
+                else "RaceMenu y OBody: quedó a medias. Desmárcala y vuelve a marcarla.",
+                fg=PAL["warning"] if ob_state == "parcial" else PAL["text"])
         state, n = self._bodies_state()
+        if state == "ok" and self._wanted_nude is None:
+            # Con los cuerpos puestos manda lo que hay en el juego, no lo que se eligio
+            actual = bodies.is_nude(self.recipe, self.game_info.data_dir)
+            self.var_nude.set(actual)
+            if self._load_nude_pref() not in (None, actual):
+                self._save_body_prefs(nude=actual)
         cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
         physics = self._check_component(cbpc)
-        if state == "ok" and physics:
+        chosen, group = self._load_style_pref(), self.recipe.group_style
+        installed = bodies.installed_style(self.game_info.data_dir) if state == "ok" else None
+        label = {k: v["label"] for k, v in self.recipe.styles.items()}
+        if state == "ok" and self._wanted_nude is not None:
+            text, color, btn = ("Cambio de ropa interior sin aplicar: hay que generar los cuerpos."
+                                ), PAL["warning"], "  APLICAR EL CAMBIO  "
+        elif state == "ok" and installed != chosen:
+            text = f"Tienes «{label.get(installed, installed)}». "
+            text += ("Pulsa para tener el mismo mundo que tu grupo." if chosen == group
+                     else f"Con «{label[chosen]}» verás otros cuerpos que tu grupo.")
+            color, btn = PAL["warning"], f"  PONER {label[chosen].upper()}  "
+        elif state == "ok" and physics and installed != group:
+            text, color, btn = (f"Instalados. Tu grupo usa «{label[group]}»: ves otros cuerpos."
+                                ), PAL["warning"], "  REINSTALAR  "
+        elif state == "ok" and physics:
             text, color, btn = "✔ Instalados: los mismos que todo el server.", PAL["success"], "  REINSTALAR  "
         elif state == "ok":
             text, color, btn = "Cuerpos puestos. Faltan las físicas (CBPC).", PAL["warning"], "  INSTALAR FÍSICAS  "
@@ -1726,38 +1809,72 @@ class LauncherApp:
 
     _BODIES_PREFS = _LOG_DIR / "bodies_prefs.json"
 
+    _wanted_nude: bool | None = None    # elegido, a falta de generar los cuerpos
+
     def _load_nude_pref(self) -> bool | None:
+        nude = self._body_prefs().get("nude")
+        return nude if isinstance(nude, bool) else None
+
+    def _body_prefs(self) -> dict:
         try:
-            return bool(json.loads(self._BODIES_PREFS.read_text(encoding="utf-8"))["nude"])
-        except (OSError, ValueError, KeyError):
-            return None
+            prefs = json.loads(self._BODIES_PREFS.read_text(encoding="utf-8"))
+            return prefs if isinstance(prefs, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save_body_prefs(self, **changes: bool | str) -> None:
+        self._BODIES_PREFS.write_text(
+            json.dumps({**self._body_prefs(), **changes}), encoding="utf-8")
+
+    def _load_style_pref(self) -> str:
+        """Estilo elegido; si no ha elegido ninguno, el del grupo."""
+        style = self._body_prefs().get("style")
+        known = isinstance(style, str) and style in self.recipe.styles
+        return style if known else self.recipe.group_style
+
+    def _cmd_style(self) -> None:
+        """Solo guarda la eleccion: se aplica al pulsar el boton de instalar."""
+        self._save_body_prefs(style=self.var_style.get())
+        self._refresh_bodies_box()
 
     def _cmd_nude(self) -> None:
         """Pone o quita la ropa interior de las mujeres adultas. Solo se ve en este PC."""
         nude = self.var_nude.get()
 
         def save() -> None:
-            self._BODIES_PREFS.write_text(json.dumps({"nude": nude}), encoding="utf-8")
+            self._save_body_prefs(nude=nude)
 
         state = self._bodies_state()[0]
         if state == "no":
+            self._wanted_nude = None
             save()
             self._toast("Guardado. Se aplicará al instalar los cuerpos.")
             return
+        if self._wanted_nude is not None:       # se arrepiente antes de aplicarlo
+            self._wanted_nude = None
+            if state == "ok" and nude == bodies.is_nude(self.recipe, self.game_info.data_dir):
+                self._refresh_bodies_box()
+                return
         if is_game_process_running():
             self.var_nude.set(not nude)
             messagebox.showwarning(
                 "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.", parent=self.root)
             return
-        if state == "parcial" or not bodies.has_cache(self.recipe):
-            save()
+        style = bodies.installed_style(self.game_info.data_dir)
+        if state == "parcial" or not style or not bodies.has_cache(self.recipe, style):
+            label = self.recipe.styles[self._load_style_pref()]["label"]
             if messagebox.askyesno(
                 "Generar los cuerpos",
-                "Guardado. Para aplicarlo hay que generar los cuerpos una vez en tu PC "
-                "(unos minutos). Después el cambio será inmediato.\n\n¿Lo hago ahora?",
+                "Para aplicarlo hay que generar los cuerpos una vez en tu PC (unos minutos), "
+                f"con el estilo elegido: «{label}». Después el cambio será inmediato.\n\n"
+                "¿Lo hago ahora?",
                 parent=self.root,
             ):
+                self._wanted_nude = nude    # se guarda cuando este puesto de verdad
+                self._refresh_bodies_box()
                 self._cmd_bodies()
+            else:
+                self.var_nude.set(not nude)
             return
 
         def work() -> None:
@@ -1774,6 +1891,228 @@ class LauncherApp:
                     messagebox.showerror("Cuerpos", msg, parent=self.root)))
         if not self._run_job("cambiar el cuerpo de mujer", work):
             self.var_nude.set(not nude)
+
+    # -- Hombres sin ropa interior (capa aparte) --
+
+    men: men.MenRecipe | None = None
+    _men_selection: PackManifest | None = None
+    _MEN_NEEDS = "textures\\actors\\character\\male\\malehead.dds"   # la cara, del pack
+
+    def _men_state(self) -> str:
+        if not self.men or not self.game_info:
+            return "no"
+        return men.state(self.men, self.game_info.data_dir)
+
+    def _men_missing(self) -> str | None:
+        """Lo que hay que instalar antes, o None."""
+        if not self._is_together_ready():
+            return "Together (pestaña TOGETHER)"
+        if self._bodies_state()[0] != "ok":
+            return "los cuerpos, con el botón de este mismo recuadro"
+        face = next((a for a in self.manifest.assets
+                     if a.data_path.lower() == self._MEN_NEEDS), None)
+        try:
+            ok = face is None or (
+                self.game_info.data_dir / self._MEN_NEEDS).stat().st_size == face.size_bytes
+        except OSError:
+            ok = False
+        return None if ok else "el mod «Tempered Skins for Males» de la lista"
+
+    def _cmd_men(self) -> None:
+        """Pone o quita el desnudo de los hombres adultos. Solo se ve en este PC."""
+        want = self.var_men.get()
+        self.var_men.set(not want)      # manda lo que hay en el juego: se cambia al terminar
+        if not self._check_ready():
+            return
+        if is_game_process_running():
+            messagebox.showwarning(
+                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.", parent=self.root)
+            return
+        if not want:
+            self._run_job("quitar el desnudo de hombre", self._do_men, False)
+            return
+        if missing := self._men_missing():
+            messagebox.showinfo(
+                "Hombres sin ropa interior", f"Primero instala {missing}.", parent=self.root)
+            return
+        if men.has_cache(self.men, bodies.installed_style(self.game_info.data_dir) or ""):
+            self._run_job("poner el desnudo de hombre", self._do_men, True)
+            return
+        tool = self.full_manifest.source_for(*self.men.bodyslide_source)
+        size = sum(s.archive_size for s in self.men.sources) / 1024 ** 2
+        if not messagebox.askyesno(
+            "Hombres sin ropa interior",
+            f"La primera vez descarga {len(self.men.sources)} archivos de Nexus ({size:.0f} MB) "
+            "y tarda un par de minutos. Después se pone y se quita al momento.\n\n"
+            "Usa el mod The New Gentleman, que añade un plugin a tu juego. Solo lo ves tú, "
+            "y los niños no cambian.\n\n¿Seguir?", parent=self.root,
+        ):
+            return
+        self._men_selection = self.full_manifest.subset([*self.men.sources, tool])
+        self._cmd_download_and_install(self._men_selection)
+
+    def _men_progress(self, c: int, t: int, text: str) -> None:
+        self._set_progress(c, t, text, phase="Hombres sin ropa interior", count=f"{c}%")
+
+    def _do_men(self, on: bool, archives: dict | None = None) -> None:
+        data = self.game_info.data_dir
+        try:
+            if archives is not None:
+                men.build(self.men, self.recipe, archives, self.game_info.game_dir,
+                          self._men_progress)
+            if on:
+                men.install(self.men, data, bodies.installed_style(data) or "",
+                            self._men_progress)
+                left: list[str] = []
+            else:
+                left = men.remove(self.men, data)
+            self._toast(
+                "✔ Hecho. Lo verás la próxima vez que abras el juego." if not left else
+                f"Quitado, menos {len(left)} archivos que cambió otro programa.", 8000)
+        except GameRunningError:
+            self.root.after(0, lambda: messagebox.showwarning(
+                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.",
+                parent=self.root))
+        except Exception as e:
+            log.exception("HOMBRES: error")
+            msg = f"No se ha podido cambiar:\n{e}"
+            self.root.after(0, lambda: messagebox.showerror(
+                "Hombres sin ropa interior", msg, parent=self.root))
+        finally:
+            self._reset_progress()
+            self.root.after(0, self._refresh_status)
+
+    # -- RaceMenu y OBody (capa aparte) --
+
+    obody: obody.ObodyRecipe | None = None
+    _obody_selection: PackManifest | None = None
+
+    def _obody_state(self) -> str:
+        if not self.obody or not self.game_info:
+            return "no"
+        return obody.state(self.obody, self.game_info.data_dir)
+
+    def _cmd_obody(self) -> None:
+        """Pone o quita RaceMenu y OBody, con el reparto fijo de cuerpos del server."""
+        want = self.var_obody.get()
+        self.var_obody.set(not want)    # manda lo que hay en el juego: se cambia al terminar
+        if not self._check_ready():
+            return
+        if is_game_process_running():
+            messagebox.showwarning(
+                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.", parent=self.root)
+            return
+        if not want:
+            self._run_job("quitar RaceMenu y OBody", self._do_obody, False)
+            return
+        missing = ("Together (pestaña TOGETHER)" if not self._is_together_ready() else
+                   "los cuerpos, con el botón de este mismo recuadro"
+                   if self._bodies_state()[0] != "ok" else None)
+        if missing:
+            messagebox.showinfo(
+                "Cuerpos distintos en cada NPC", f"Primero instala {missing}.", parent=self.root)
+            return
+        if obody.has_cache(self.obody):
+            self._run_job("poner RaceMenu y OBody", self._do_obody, True)
+            return
+        size = sum(s.archive_size for s in self.obody.sources) / 1024 ** 2
+        if not messagebox.askyesno(
+            "Cuerpos distintos en cada NPC",
+            f"La primera vez descarga {len(self.obody.sources)} archivos de Nexus ({size:.0f} MB): "
+            "RaceMenu, OBody NG, SkyUI (el menú de ajustes) y lo que necesitan. Después se pone "
+            "y se quita al momento.\n\n"
+            "Cada NPC adulto tendrá su propio tipo de cuerpo, el mismo en todos los PC que lo "
+            "activen. Quien no lo active verá los cuerpos de siempre. Los niños no cambian.\n\n"
+            "Antes se guarda una copia de tus últimas partidas. Si lo quitas después de jugar "
+            "con él, la partida puede guardar restos de OBody.\n\n¿Seguir?", parent=self.root,
+        ):
+            return
+        self._obody_selection = self.full_manifest.subset(list(self.obody.sources))
+        self._cmd_download_and_install(self._obody_selection)
+
+    def _obody_progress(self, c: int, t: int, text: str) -> None:
+        self._set_progress(c, t, text, phase="RaceMenu y OBody", count=f"{c}%")
+
+    def _do_obody(self, on: bool, archives: dict | None = None) -> None:
+        data = self.game_info.data_dir
+        try:
+            if archives is not None:
+                obody.build(self.obody, archives, self.game_info.game_dir, self._obody_progress)
+            if on:
+                obody.install(self.obody, data, self._obody_progress)
+                left: list[str] = []
+            else:
+                left = obody.remove(self.obody, data)
+            self._toast(
+                "✔ Hecho. Lo verás la próxima vez que abras el juego." if not left else
+                f"Quitado, menos {len(left)} archivos que cambió otro programa.", 8000)
+        except GameRunningError:
+            self.root.after(0, lambda: messagebox.showwarning(
+                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.",
+                parent=self.root))
+        except Exception as e:
+            log.exception("OBODY: error")
+            msg = f"No se ha podido cambiar:\n{e}"
+            self.root.after(0, lambda: messagebox.showerror(
+                "Cuerpos distintos en cada NPC", msg, parent=self.root))
+        finally:
+            self._reset_progress()
+            self.root.after(0, self._refresh_status)
+
+    # -- Capas encima del pack --
+
+    def _layers(self) -> list[tuple[str, Callable[[], str], Callable[[bool], object],
+                                    Callable[[], object]]]:
+        """(nombre, estado, quitar, poner) de cada capa puesta, de abajo arriba."""
+        data = self.game_info.data_dir
+        out: list[tuple[str, Callable[[], str], Callable[[bool], object],
+                        Callable[[], object]]] = []
+        if self.obody:
+            out.append(("RaceMenu y OBody", self._obody_state,
+                        lambda forget: obody.remove(self.obody, data, forget=forget),
+                        lambda: obody.install(self.obody, data)))
+        if self.men:
+            out.append(("el desnudo de hombre", self._men_state,
+                        lambda forget: men.remove(self.men, data, forget=forget),
+                        lambda: men.install(self.men, data, bodies.installed_style(data) or "")))
+        return [layer for layer in out if layer[1]() != "no"]
+
+    def _layered(self, again: bool, fn: Callable, *args: object) -> None:
+        """Ejecuta `fn` sin las capas puestas y, con `again`, las vuelve a poner.
+
+        Asi lo de debajo se instala, repara o quita como si las capas no existieran.
+        """
+        on = self._layers()
+        off: list = []
+        try:
+            for layer in reversed(on):          # de arriba abajo
+                left = layer[2](not again)
+                if left:
+                    raise RuntimeError(f"{len(left)} archivos los ha cambiado otro programa")
+                off.append(layer)
+        except Exception as e:
+            log.exception("CAPAS: no se ha podido quitar una capa")
+            for name, _, _, put in reversed(off):
+                try:
+                    put()
+                except Exception:
+                    log.exception(f"CAPAS: no se ha podido volver a poner {name}")
+            msg = ("Cierra Skyrim y Together antes de seguir." if isinstance(e, GameRunningError)
+                   else f"No se ha podido quitar {on[len(on) - 1 - len(off)][0]}:\n{e}")
+            self.root.after(0, lambda: messagebox.showwarning(
+                "Mods gráficos", msg, parent=self.root))
+            return
+        try:
+            fn(*args)
+        finally:
+            if again:
+                for name, _, _, put in on:      # de abajo arriba
+                    try:
+                        put()
+                    except Exception:
+                        log.exception(f"CAPAS: no se ha podido volver a poner {name}")
+                        self._toast(f"Se ha quitado {name}: vuelve a marcar su casilla.", 9000)
+            self.root.after(0, self._refresh_status)
 
     def _cmd_bodies(self) -> None:
         if not self._check_ready():
@@ -2097,6 +2436,22 @@ class LauncherApp:
         return [s for s in selection.sources if group(s) not in broken], missing
 
     def _all_downloaded(self, selection, found: dict) -> None:
+        if selection is self._obody_selection:
+            if any((s.nexus_mod_id, s.nexus_file_id) not in found for s in selection.sources):
+                messagebox.showwarning(
+                    "Faltan descargas", "No se ha descargado todo. Vuelve a marcar la casilla "
+                    "para reintentarlo.", parent=self.root)
+                return
+            self._run_job("poner RaceMenu y OBody", self._do_obody, True, found)
+            return
+        if selection is self._men_selection:
+            if any((s.nexus_mod_id, s.nexus_file_id) not in found for s in selection.sources):
+                messagebox.showwarning(
+                    "Faltan descargas", "No se ha descargado todo. Vuelve a marcar la casilla "
+                    "para reintentarlo.", parent=self.root)
+                return
+            self._run_job("poner el desnudo de hombre", self._do_men, True, found)
+            return
         ready, missing = self._split_complete(selection, found)
         log.info(f"MODS: {len(ready)} archivos listos, faltan {[s.archive for s in missing]}")
         names = "\n".join(f"  · {s.label}" for s in missing[:10])
@@ -2129,7 +2484,8 @@ class LauncherApp:
         ):
             return
         self._cancelled = False
-        self._run_job("instalar mods", self._do_install, self.full_manifest.subset(ready), found)
+        self._run_job("instalar mods", self._layered, True, self._do_install,
+                      self.full_manifest.subset(ready), found)
 
     def _cmd_install_mods_only(self) -> None:
         """Instala los mods ya descargados sin abrir Nexus."""
@@ -2507,7 +2863,7 @@ class LauncherApp:
         if not ok:
             return
 
-        if self._run_job("instalar mods", self._do_install_base):
+        if self._run_job("instalar mods", self._layered, True, self._do_install_base):
             self._installing = True
             self.btn_instalar.configure(state="disabled", text=" INSTALANDO... ")
 
@@ -2876,7 +3232,7 @@ class LauncherApp:
         if not ok:
             return
         self._cancelled = False
-        self._run_job("instalar mods", self._do_install)
+        self._run_job("instalar mods", self._layered, True, self._do_install)
 
     def _do_install(self, selection=None, archives=None) -> None:
         manifest = self.manifest if selection is None else selection
@@ -2884,9 +3240,10 @@ class LauncherApp:
         with_bodies = any(s.tool for s in manifest.sources)
         bodies_error: str | None = None
         work: Path | None = None
+        style = self._load_style_pref()
         if with_bodies:
             # Primero se generan: si falla, no se toca nada de los cuerpos en Skyrim
-            work, bodies_error = self._build_bodies(arc)
+            work, bodies_error = self._build_bodies(arc, style)
             if work:
                 recipe_files = self.recipe.files
                 keep = [a for a in manifest.assets if a.data_path.lower() not in recipe_files]
@@ -2916,7 +3273,7 @@ class LauncherApp:
             )
             self.journal = journal
             if work:
-                bodies_error = self._install_bodies(work, arc)
+                bodies_error = self._install_bodies(work, arc, style)
             self.root.after(0, self._refresh_status)
             if bodies_error:
                 self.root.after(0, lambda: messagebox.showwarning(
@@ -2942,8 +3299,12 @@ class LauncherApp:
                     )
                 self.root.after(0, _show_partial_error)
             elif not (bodies_error and with_bodies):
-                done_msg = ("Cuerpos, ropa y físicas instalados. Ya tienes lo mismo que todo el server."
-                            if with_bodies else f"Pack instalado correctamente ({n} archivos).")
+                done_msg = f"Pack instalado correctamente ({n} archivos)."
+                if with_bodies:
+                    done_msg = (
+                        f"Cuerpos, ropa y físicas instalados: «{self.recipe.styles[style]['label']}»."
+                        + ("\nYa tienes lo mismo que todo el server."
+                           if style == self.recipe.group_style else ""))
                 self.root.after(0, lambda: messagebox.showinfo(
                     "Listo",
                     done_msg,
@@ -2970,22 +3331,27 @@ class LauncherApp:
     def _bodies_progress(self, c: int, t: int, text: str) -> None:
         self._set_progress(c, t, text, phase="Cuerpos y físicas", count=f"{c}%")
 
-    def _build_bodies(self, archives: dict) -> tuple[Path | None, str | None]:
+    def _build_bodies(self, archives: dict, style: str) -> tuple[Path | None, str | None]:
         """Genera los cuerpos del server en una carpeta temporal: (carpeta, error)."""
         try:
             return bodies.build(
-                self.recipe, archives, self.game_info.game_dir, self._bodies_progress), None
+                self.recipe, archives, self.game_info.game_dir, style, self._bodies_progress), None
         except Exception as e:
             log.exception("BODIES: error generando")
             return None, (f"No se han podido generar los cuerpos:\n{e}\n\n"
                           "Los cuerpos de tu Skyrim no se han tocado. "
                           "Vuelve a pulsar el botón para reintentar.")
 
-    def _install_bodies(self, work: Path, archives: dict) -> str | None:
+    def _install_bodies(self, work: Path, archives: dict, style: str) -> str | None:
         """Copia los cuerpos generados e instala las fisicas. Devuelve el error."""
+        nude = self._load_nude_pref() if self._wanted_nude is None else self._wanted_nude
+        if nude is None:
+            nude = bodies.is_nude(self.recipe, self.game_info.data_dir)
         self.journal, _ = bodies.install(
-            self.recipe, work / "out", self.game_info.data_dir, self._bodies_progress,
-            nude=bool(self._load_nude_pref()))
+            self.recipe, work / "out", self.game_info.data_dir, style, self._bodies_progress,
+            nude=nude)
+        self._save_body_prefs(nude=nude)
+        self._wanted_nude = None
         cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
         if not self._check_component(cbpc):
             src = next(s for s in self.full_manifest.sources if s.nexus_mod_id == 21224)
@@ -3042,11 +3408,25 @@ class LauncherApp:
         if not self._check_component(cbpc):
             lines.append("Opcional: físicas CBPC no instaladas.")
             lines.append("")
+        if self._men_state() == "parcial":
+            lines += ["Hombres sin ropa interior: quedó a medias.",
+                      "  → Desmarca la casilla y vuelve a marcarla.", ""]
+        if self._obody_state() == "parcial":
+            lines += ["RaceMenu y OBody: quedó a medias.",
+                      "  → Desmarca la casilla y vuelve a marcarla.", ""]
         body_state, n_bodies = self._bodies_state()
         if body_state == "parcial":
             lines.append(f"Cuerpos: tienes {n_bodies} de {len(self.recipe.files)} mallas del server.")
             lines.append("  → Pulsa ACTUALIZAR CUERPOS en la lista de mods.")
             lines.append("")
+        elif body_state == "ok":
+            styles, group = self.recipe.styles, self.recipe.group_style
+            mine = bodies.installed_style(self.game_info.data_dir)
+            if mine != group:
+                lines.append(f"Cuerpos: llevas «{styles.get(mine, {}).get('label', mine)}» y tu "
+                             f"grupo usa «{styles[group]['label']}».")
+                lines.append("  → No es un fallo, pero verás a la gente con otro cuerpo.")
+                lines.append("")
 
         bad_assets = list(vr.missing) + [a for a, _ in vr.corrupted]
         by_mod: dict[int, int] = {}
@@ -3078,7 +3458,8 @@ class LauncherApp:
             lines.append("")
             lines.append(f"¿Reparar ahora {len(repairable)} mods con los archivos descargados?")
             if messagebox.askyesno("Verificar / Reparar", "\n".join(lines), parent=self.root):
-                self._run_job("reparar mods", self._do_repair, vr, found, unverified)
+                self._run_job("reparar mods", self._layered, True, self._do_repair,
+                              vr, found, unverified)
             return
         if by_mod:
             lines.append("")
@@ -3096,7 +3477,7 @@ class LauncherApp:
         try:
             repaired, errors = repair_pack(
                 self.manifest, self.game_info.data_dir,
-                self.archives, staging, vr, self.journal,
+                self.archives, staging, vr, None,   # el diario del disco: es el que esta al dia
                 progress_cb=lambda c, t: self._set_progress(c, t, f"Reparando: {c}/{t}"),
                 unverified=unverified if unverified else None,
             )
@@ -3143,7 +3524,7 @@ class LauncherApp:
         )
         if not ok:
             return
-        self._run_job("desinstalar mods", self._do_uninstall_mods)
+        self._run_job("desinstalar mods", self._layered, False, self._do_uninstall_mods)
 
     def _do_uninstall_mods(self) -> None:
         """Quita lo que puso el launcher y devuelve los archivos que habia antes."""
@@ -3180,6 +3561,9 @@ class LauncherApp:
         else:
             journal.clear()
         shutil.rmtree(bodies.CACHE_DIR, ignore_errors=True)
+        shutil.rmtree(men.CACHE_DIR, ignore_errors=True)
+        shutil.rmtree(obody.CACHE_DIR, ignore_errors=True)
+        bodies.forget_style(self.game_info.data_dir)
         self.journal = None
         text = f"Quitados {len(result.removed)} archivos."
         if result.restored:
@@ -3205,7 +3589,7 @@ class LauncherApp:
         )
         if not ok:
             return
-        self._run_job("desinstalar mods", self._do_revert, journal)
+        self._run_job("desinstalar mods", self._layered, False, self._do_revert, journal)
 
     def _do_revert(self, journal: Journal) -> None:
         self._log("Revirtiendo...")
@@ -3381,10 +3765,13 @@ class LauncherApp:
                 log.warning(f"TBB check: {e}")
         threading.Thread(target=_do_check, daemon=True).start()
 
-    def _sync_but_better(self, then: Callable[[], None] | None = None) -> bool:
+    def _sync_but_better(
+        self, then: Callable[[], None] | None = None, may_install: bool = False,
+    ) -> bool:
         """Pone But Better en la version del server y despues llama a `then`.
 
-        Devuelve False si ya hay una actualizacion en marcha.
+        Si no esta instalado solo se descarga con `may_install`: puede haberlo
+        quitado el antivirus. Devuelve False si ya hay una actualizacion en marcha.
         """
         if self._job:
             return False
@@ -3396,8 +3783,11 @@ class LauncherApp:
         def work() -> None:
             error: str | None = None
             changed = 0
+            missing = False
             try:
-                changed = self._update_but_better(data_dir)
+                changed = self._update_but_better(data_dir, may_install)
+            except but_better.MissingError as e:
+                missing, error = True, str(e)
             except GameRunningError:
                 error = "Cierra Skyrim y Together para poder actualizar But Better."
             except PermissionError as e:
@@ -3407,12 +3797,31 @@ class LauncherApp:
             except Exception as e:
                 log.exception("BB: error")
                 error = str(e)
-            self.root.after(0, done, error, changed)
+            self.root.after(0, done, error, changed, missing)
 
-        def done(error: str | None, changed: int) -> None:
+        def done(error: str | None, changed: int, missing: bool) -> None:
             self._job = None
             if changed:
                 self._refresh_status()
+            if missing and not may_install:
+                if then is None:
+                    self._toast("Falta Together But Better. Pulsa JUGAR para ver qué hacer.", 12000)
+                    return
+                answer = messagebox.askyesnocancel(
+                    "Falta Together But Better",
+                    f"No está {but_better.EXE}. Si antes lo tenías, puede que lo haya quitado "
+                    "tu antivirus: mira su historial antes de seguir.\n\n"
+                    "¿Descargarlo de su página oficial?\n\n"
+                    "Sí: descargarlo y jugar.\n"
+                    "No: abrir Together sin él (el server puede no dejarte entrar).\n"
+                    "Cancelar: no hacer nada.",
+                    icon="warning", default="cancel", parent=self.root,
+                )
+                if answer:
+                    self._sync_but_better(then, may_install=True)
+                elif answer is False:
+                    then()
+                return
             if then is None:
                 if error:
                     self._toast(f"But Better sin actualizar: {error.splitlines()[0]}", 12000)
@@ -3429,8 +3838,11 @@ class LauncherApp:
         self._run_threaded(work)
         return True
 
-    def _update_but_better(self, data_dir: Path) -> int:
-        """Compara con la version del server y actualiza si hace falta."""
+    def _update_but_better(self, data_dir: Path, may_install: bool = False) -> int:
+        """Compara con la version del server y actualiza si hace falta.
+
+        Sin `may_install` no repone un But Better que falta: lanza MissingError.
+        """
         def check_closed() -> None:
             if is_game_process_running():
                 raise GameRunningError()
@@ -3440,9 +3852,15 @@ class LauncherApp:
             but_better.clean(data_dir)
         state = but_better.state(data_dir, target)
         log.info(f"BB: server={target.version} (confirmada={confirmed}), estado={state}")
+        if state == "ok":
+            clear_half_done(data_dir.parent, "better")
         # Sin confirmar no se cambia una instalada: podria ser mas nueva que la incluida
         if state != "falta" and not (state == "vieja" and confirmed):
             return 0
+        if state == "falta" and not may_install:
+            raise but_better.MissingError(
+                f"Falta {but_better.EXE}. Puede que lo haya quitado tu antivirus: "
+                "mira su historial.")
         check_closed()
         try:
             n = but_better.update(
@@ -3453,6 +3871,11 @@ class LauncherApp:
             )
         finally:
             self._reset_progress()
+        if but_better.state(data_dir, target) == "falta":
+            raise but_better.MissingError(
+                f"{but_better.EXE} ha desaparecido nada más instalarlo. Lo más probable es que "
+                "lo haya quitado tu antivirus: mira su historial.")
+        clear_half_done(data_dir.parent, "better")
         self._toast(f"✔ But Better actualizado a la {target.version}, la del server.", 10000)
         return n
 
@@ -3515,7 +3938,9 @@ class LauncherApp:
 
             # El paquete de Drive puede traer un But Better mas viejo que el del server
             try:
-                if self._update_but_better(data_dir) and "Together But Better" not in installed:
+                # Si se acaba de instalar y ya no esta, no se insiste: lo ha quitado algo
+                had = "Together But Better" in installed
+                if self._update_but_better(data_dir, may_install=not had) and not had:
                     installed.append("Together But Better")
             except Exception as e:
                 log.exception("BB: error tras instalar Together")

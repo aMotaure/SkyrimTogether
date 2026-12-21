@@ -12,7 +12,10 @@ def normalize_data_path(raw: str) -> str:
     return raw.replace("/", "\\").strip().lstrip("\\")
 
 
-def validate_data_path(data_path: str) -> tuple[bool, str]:
+def validate_data_path(
+    data_path: str, extra: frozenset[str] = frozenset(),
+) -> tuple[bool, str]:
+    """`extra`: rutas exactas (minusculas) que valen aunque no sean .dds, .nif o .tri."""
     norm = normalize_data_path(data_path)
     if not norm:
         return False, "ruta vacía"
@@ -31,7 +34,7 @@ def validate_data_path(data_path: str) -> tuple[bool, str]:
             return False, f"nombre reservado de Windows: {part}"
 
     ext = os.path.splitext(norm)[1].lower()
-    if ext not in ALLOWED_EXTENSIONS:
+    if ext not in ALLOWED_EXTENSIONS and norm.lower() not in extra:
         return False, f"extensión no permitida: {ext}"
 
     if os.path.isabs(norm) or data_path.strip().startswith("\\\\"):

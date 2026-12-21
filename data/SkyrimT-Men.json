@@ -1,0 +1,779 @@
+{
+ "description": "Hombres sin ropa interior: The New Gentleman, piel a juego y cuerpo HIMBO con el mismo estilo que el resto.",
+ "sources": [
+  {
+   "nexus_mod_id": 104215,
+   "nexus_file_id": 807575,
+   "label": "The New Gentleman",
+   "archive": "The New Gentleman 104215 4.2.7 2026-09-19T08-41Z CmfxYjOau.7z",
+   "archive_size": 220224181,
+   "archive_sha256": "B03D5F831CD616C7BF78A7B5C94E2E1F9FDEF7AD8BCA8CC01594E44D0FB3769B",
+   "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/104215?tab=files&file_id=807575"
+  },
+  {
+   "nexus_mod_id": 7902,
+   "nexus_file_id": 163103,
+   "label": "Tempered Skins for Males - SOS Full version",
+   "archive": "Tempered Skins for Males - SOS Full version-7902-2-06-1601375163.7z",
+   "archive_size": 343212043,
+   "archive_sha256": "F2C947E7945836187D9E38BD4C4DB7B37E0E82D67DF1BAF6B06B2B1639D3BCC0",
+   "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/7902?tab=files&file_id=163103"
+  },
+  {
+   "nexus_mod_id": 46311,
+   "nexus_file_id": 728971,
+   "label": "HIMBO V5 - Core (Nude Body with SOS or TNG)",
+   "archive": "01b) HIMBO V5 - Core (Nude Body with SOS or TNG)-46311-5-8-1772908511.7z",
+   "archive_size": 44182150,
+   "archive_sha256": "13A356F54608FEDDD93B7301C5A3B169A3E22964205589DD8DDCF6574A35C7B5",
+   "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/46311?tab=files&file_id=728971"
+  }
+ ],
+ "trees": [
+  [
+   104215,
+   "Core"
+  ],
+  [
+   7902,
+   "A - Main files/A1 - Required"
+  ],
+  [
+   7902,
+   "B - Body diffuse options/B2 - Clean light haired"
+  ],
+  [
+   7902,
+   "C - Body normal options/C2 - Natural"
+  ]
+ ],
+ "bodyslide_source": [
+  201,
+  842905
+ ],
+ "plugin": "TheNewGentleman.esp",
+ "leftovers": [
+  "skse\\plugins\\TheNewGentleman.ini"
+ ],
+ "texts": {
+  "skse\\plugins\\TNG\\SpanishWorld_TNG.ini": "; Spanish World: las razas infantiles quedan fuera de TNG, ademas de su propio filtro.\r\n[Exclusions]\r\nExcludeRace = 0x2c65c~Skyrim.esm\r\nExcludeRace = 0x108272~Skyrim.esm\r\nExcludeRace = 0x2c659~Skyrim.esm\r\nExcludeRace = 0x2c65b~Skyrim.esm\r\nExcludeRace = 0x2c65a~Skyrim.esm\r\n"
+ },
+ "body": {
+  "project": "HIMBO Body - SOS",
+  "preset": "HIMBO Joseb",
+  "output": "meshes\\actors\\character\\character assets\\malebody",
+  "files": {
+   "meshes\\actors\\character\\character assets\\malebody_0.nif": 1067846,
+   "meshes\\actors\\character\\character assets\\malebody_1.nif": 1067846
+  }
+ },
+ "files": [
+  {
+   "source": 7902,
+   "entry": "B - Body diffuse options/B2 - Clean light haired/textures/actors/character/male/malebody_1.dds",
+   "path": "textures\\actors\\character\\male\\malebody_1.dds",
+   "size": 22369796,
+   "sha256": "6A7437D8EABABC6344F581B00C57B1195B8297EBD75193A805FB5B6C261331B3"
+  },
+  {
+   "source": 7902,
+   "entry": "C - Body normal options/C2 - Natural/textures/actors/character/male/malebody_1_msn.dds",
+   "path": "textures\\actors\\character\\male\\malebody_1_msn.dds",
+   "size": 5592580,
+   "sha256": "BD9F9B3E690489D18D6AAF5A5B89AB0ADA74C47037444C0BFD821ED09EE663D9"
+  },
+  {
+   "source": 7902,
+   "entry": "B - Body diffuse options/B2 - Clean light haired/textures/actors/character/male/malebody_1_s.dds",
+   "path": "textures\\actors\\character\\male\\malebody_1_s.dds",
+   "size": 2796344,
+   "sha256": "57085850A3DBB330C785A5775C691B68E2659747870451D70883C078C586F06F"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/male/malebody_1_sk.dds",
+   "path": "textures\\actors\\character\\male\\malebody_1_sk.dds",
+   "size": 516,
+   "sha256": "972FBF2A8462C86097666AAB2A4DD509B72F4840D9A4A334DB83BC5750310385"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/male/malebodyafflicted.dds",
+   "path": "textures\\actors\\character\\male\\malebodyafflicted.dds",
+   "size": 5592580,
+   "sha256": "E9AFADAA4A496AE3AD56B1D782777F526E314E0B612D99ADD3DCF73B88715525"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/male/malebodysnowelf.dds",
+   "path": "textures\\actors\\character\\male\\malebodysnowelf.dds",
+   "size": 5592580,
+   "sha256": "844DFBF0DA87DC367BF7F7ED61FE669C2F8EFC61A56839839A4A350D75AAC22B"
+  },
+  {
+   "source": 7902,
+   "entry": "B - Body diffuse options/B2 - Clean light haired/textures/actors/character/male/malehands_1.dds",
+   "path": "textures\\actors\\character\\male\\malehands_1.dds",
+   "size": 11184996,
+   "sha256": "2B8CAE122A6C8B34F0F89C111CB42A0617EF2B2B2BA25BF1F8372C651AA9DFB1"
+  },
+  {
+   "source": 7902,
+   "entry": "B - Body diffuse options/B2 - Clean light haired/textures/actors/character/male/malehands_1_s.dds",
+   "path": "textures\\actors\\character\\male\\malehands_1_s.dds",
+   "size": 349672,
+   "sha256": "F2CB4456E7374D9E747C12071FA52F1AFBCAE4AE3F482FEF74F8CF2AB57DAD8F"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/maleold/malebody_1_msn.dds",
+   "path": "textures\\actors\\character\\maleold\\malebody_1_msn.dds",
+   "size": 5592580,
+   "sha256": "8050F0AA9631090DB09AB79E7BC6F7B35437FFD27A6ACF9273AF4A15A873757A"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/Smurf Average/malegenitals_1.dds",
+   "path": "textures\\actors\\character\\sos\\smurf average\\malegenitals_1.dds",
+   "size": 1398276,
+   "sha256": "1233B4618487581704A72BE963830F25A5CFA0E43455ED3DE9E6F121A94124EB"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/Smurf Average/malegenitals_1_s.dds",
+   "path": "textures\\actors\\character\\sos\\smurf average\\malegenitals_1_s.dds",
+   "size": 699192,
+   "sha256": "60AC26E986D5C29D9EF5281CB44EED32C5B509D87B78D326D6F3A1CDD34B317C"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/Smurf Average/malegenitals_1_sk.dds",
+   "path": "textures\\actors\\character\\sos\\smurf average\\malegenitals_1_sk.dds",
+   "size": 516,
+   "sha256": "972FBF2A8462C86097666AAB2A4DD509B72F4840D9A4A334DB83BC5750310385"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/Smurf Average/malegenitals_afflicted_1.dds",
+   "path": "textures\\actors\\character\\sos\\smurf average\\malegenitals_afflicted_1.dds",
+   "size": 1398276,
+   "sha256": "1CCCE53692846106413BDC0021F6CEDE934E098B756A54AD38D36B8F59A6B08E"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/Smurf Average/malegenitals_snowelf_1.dds",
+   "path": "textures\\actors\\character\\sos\\smurf average\\malegenitals_snowelf_1.dds",
+   "size": 1398276,
+   "sha256": "53A016B8FB6C8DEE5CAAF7367B12A5AC4F0CD326B8A5B78F7474A6A1B1299E65"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/VectorPlexus Regular/malegenitals_1.dds",
+   "path": "textures\\actors\\character\\sos\\vectorplexus regular\\malegenitals_1.dds",
+   "size": 1398276,
+   "sha256": "86F56027434CD2B98FD25688C477E9E02EFE42B7B78C116FB9E7004BBC8665B8"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/VectorPlexus Regular/malegenitals_1_s.dds",
+   "path": "textures\\actors\\character\\sos\\vectorplexus regular\\malegenitals_1_s.dds",
+   "size": 699192,
+   "sha256": "60AC26E986D5C29D9EF5281CB44EED32C5B509D87B78D326D6F3A1CDD34B317C"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/VectorPlexus Regular/malegenitals_1_sk.dds",
+   "path": "textures\\actors\\character\\sos\\vectorplexus regular\\malegenitals_1_sk.dds",
+   "size": 516,
+   "sha256": "972FBF2A8462C86097666AAB2A4DD509B72F4840D9A4A334DB83BC5750310385"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/VectorPlexus Regular/malegenitals_afflicted_1.dds",
+   "path": "textures\\actors\\character\\sos\\vectorplexus regular\\malegenitals_afflicted_1.dds",
+   "size": 1398276,
+   "sha256": "1CCCE53692846106413BDC0021F6CEDE934E098B756A54AD38D36B8F59A6B08E"
+  },
+  {
+   "source": 7902,
+   "entry": "A - Main files/A1 - Required/textures/actors/character/SOS/VectorPlexus Regular/malegenitals_snowelf_1.dds",
+   "path": "textures\\actors\\character\\sos\\vectorplexus regular\\malegenitals_snowelf_1.dds",
+   "size": 1398276,
+   "sha256": "53A016B8FB6C8DEE5CAAF7367B12A5AC4F0CD326B8A5B78F7474A6A1B1299E65"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_Czech.txt",
+   "path": "interface\\Translations\\TheNewGentleman_Czech.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_English.txt",
+   "path": "interface\\Translations\\TheNewGentleman_English.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_French.txt",
+   "path": "interface\\Translations\\TheNewGentleman_French.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_German.txt",
+   "path": "interface\\Translations\\TheNewGentleman_German.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_Italian.txt",
+   "path": "interface\\Translations\\TheNewGentleman_Italian.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_Japanese.txt",
+   "path": "interface\\Translations\\TheNewGentleman_Japanese.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_Polish.txt",
+   "path": "interface\\Translations\\TheNewGentleman_Polish.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_Russian.txt",
+   "path": "interface\\Translations\\TheNewGentleman_Russian.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/interface/Translations/TheNewGentleman_Spanish.txt",
+   "path": "interface\\Translations\\TheNewGentleman_Spanish.txt",
+   "size": 14348,
+   "sha256": "87AA2C722EB1FE3223EDCF0C546E1819CABC7018329B4252F8A73B17149716A4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/c_genitals.tri",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\c_genitals.tri",
+   "size": 42063,
+   "sha256": "17F34BC211E1C592474DFED02F3070C95F388F0EAA0E6371C4809CBF5A9A10DB"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/c_genitals_0.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\c_genitals_0.nif",
+   "size": 188067,
+   "sha256": "72AF9559549BF4F67B8C7EE6FE6D37BF52DB6E0DC7722C28F373E1E09742EE3D"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/c_genitals_1.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\c_genitals_1.nif",
+   "size": 188067,
+   "sha256": "12B94359796313DFD244534A14FD7AD78497BBDE91570C6DE0DAAD66D8A87A16"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/f_blank.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\f_blank.nif",
+   "size": 345,
+   "sha256": "2B17700EC9B1C7CE2C6C65CF9A54C57E92F63B9C2536895112264369E451FB11"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/m2_genitals.tri",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\m2_genitals.tri",
+   "size": 62078,
+   "sha256": "B662BF6A0AA83565B38ADEF40D7B2FFD52DCD35E2179A8CB678FEAD5E0D7376D"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/m2_genitals_0.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\m2_genitals_0.nif",
+   "size": 207543,
+   "sha256": "7532BBF260E49B6A5F637A72F7E2569CFEE60EA47E47C51203B51B5AFC236412"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/m2_genitals_1.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\m2_genitals_1.nif",
+   "size": 207543,
+   "sha256": "E9FD780CCEEFC31DEFB5A1E5DB2126834C4225E77E6BE7523D3623CF1B1AD415"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/m_genitals.tri",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\m_genitals.tri",
+   "size": 62126,
+   "sha256": "364DB1B11FCFBF13A70F87BE6D984FFDD8E50CC033ED565734A5DF2AA661E84F"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/m_genitals_0.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\m_genitals_0.nif",
+   "size": 210680,
+   "sha256": "67BE97CCC4BCAE689909FBFBA682AD54D242CBF47066A55F9C0FA78F67939BA3"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/m_genitals_1.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\m_genitals_1.nif",
+   "size": 210680,
+   "sha256": "558FBB17547BB83BBF10B36F27FB3BE3B1DB0261D98BA1618228815D701B100B"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/r2_genitals.tri",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\r2_genitals.tri",
+   "size": 67084,
+   "sha256": "EC6205DE71E4F6EF47FF689CFE392A45D17DE6B7B32CEAD2849B5E5C41566362"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/r2_genitals_0.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\r2_genitals_0.nif",
+   "size": 233738,
+   "sha256": "3A8573CC236055D1CA8F1D2D381219249B0D46EAD0D63DE7C0D785812D22758A"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/r2_genitals_1.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\r2_genitals_1.nif",
+   "size": 233738,
+   "sha256": "32AFE8362CC91A4C4D60A3C43AD70E7EFB53D7C94B42B4B6C58A6D8FA97361C6"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/r_genitals.tri",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\r_genitals.tri",
+   "size": 36972,
+   "sha256": "9D7B395D8008E607D7E6F32DAD71064D47B8C7524AFA1D71D3A888DB08250E03"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/r_genitals_0.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\r_genitals_0.nif",
+   "size": 155413,
+   "sha256": "DD3E86638C5AACF8317A7DE8F08359B03B7C99D695E529BA1016B799BACAD3B0"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/actors/character/character assets/TNG/r_genitals_1.nif",
+   "path": "meshes\\actors\\character\\character assets\\TNG\\r_genitals_1.nif",
+   "size": 155413,
+   "sha256": "5892428A4460E250EE431AB2805E5B61FBED80D864E7F750B274AB87CFFBBD25"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Animations/TngBendDown.hkx",
+   "path": "meshes\\auxbones\\SOS\\Animations\\TngBendDown.hkx",
+   "size": 1936,
+   "sha256": "F28C07C70BA4539BB769D22F133D79E403761D4B2B4E2167EE70A2FACBAC6EDC"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Animations/TngBendUp.hkx",
+   "path": "meshes\\auxbones\\SOS\\Animations\\TngBendUp.hkx",
+   "size": 1904,
+   "sha256": "E7C4A25E18A137958310EB2DDE3A8F04A4FD480092C3DD1245B34B3DC1C5A0FE"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Animations/TngErect.hkx",
+   "path": "meshes\\auxbones\\SOS\\Animations\\TngErect.hkx",
+   "size": 1712,
+   "sha256": "1A3209B82D1EEE173CDCF48E48C579371D7BAC61A5F797790E1C7F500224B8CE"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Animations/TngFastErect.hkx",
+   "path": "meshes\\auxbones\\SOS\\Animations\\TngFastErect.hkx",
+   "size": 2400,
+   "sha256": "492C00424BA9E9E43C591AFDE43CC9FFE9686B32E04E3480EFD0A7B5A154795A"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Animations/TngFlaccid.hkx",
+   "path": "meshes\\auxbones\\SOS\\Animations\\TngFlaccid.hkx",
+   "size": 1728,
+   "sha256": "E345F257F0EA993E49EB8F356109D533F9A38D7A57AB9C6109652F33F251DFB4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Animations/TngSlowErect.hkx",
+   "path": "meshes\\auxbones\\SOS\\Animations\\TngSlowErect.hkx",
+   "size": 2672,
+   "sha256": "E92FCB98467F40489FAAFFDBA51E6E05908E72ADB8EDEF043CDB2886D06EB45C"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Behaviors/TngFemaleBehavior.hkx",
+   "path": "meshes\\auxbones\\SOS\\Behaviors\\TngFemaleBehavior.hkx",
+   "size": 40240,
+   "sha256": "2FC463D33876D8B3F100EC7F2DB43452EC6CAD3A0A7A19BB60D65ACB58DFA221"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Behaviors/TngMaleBehavior.hkx",
+   "path": "meshes\\auxbones\\SOS\\Behaviors\\TngMaleBehavior.hkx",
+   "size": 40240,
+   "sha256": "8132CDE4FB3682B682780AE48B94BB3905071BE7E0973274ABF9A2ACE6859FCE"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Character Assets/TngSkeleton.hkx",
+   "path": "meshes\\auxbones\\SOS\\Character Assets\\TngSkeleton.hkx",
+   "size": 1712,
+   "sha256": "9F16BE7D43F6D2E0AD7AD301A648F2A92B16503FA4045AD2BD9154DE9F71C1E8"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Characters/TngFemaleCharacter.hkx",
+   "path": "meshes\\auxbones\\SOS\\Characters\\TngFemaleCharacter.hkx",
+   "size": 2016,
+   "sha256": "226443EA6A8DA82527560831390073DF3A307C1904F47A65E083F9FFC99D5471"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Characters/TngMaleCharacter.hkx",
+   "path": "meshes\\auxbones\\SOS\\Characters\\TngMaleCharacter.hkx",
+   "size": 2016,
+   "sha256": "85BCEBCE5F5DAF056A348E4B01A1FC1F9D43CD3CC8070F7A664C070EFB49CC79"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Offset/TngOffsetFemale.hkx",
+   "path": "meshes\\auxbones\\SOS\\Offset\\TngOffsetFemale.hkx",
+   "size": 1744,
+   "sha256": "0D01FB661306246A9AA3FEB96099105D0C7F27D1E207FA4275DAEC7CF2486E0A"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/Offset/TngOffsetMale.hkx",
+   "path": "meshes\\auxbones\\SOS\\Offset\\TngOffsetMale.hkx",
+   "size": 1744,
+   "sha256": "A931CC9282694F545D3C67079C413147F69BB2FC37D818F57C33C77BDC487AB3"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/SOSFemale.hkx",
+   "path": "meshes\\auxbones\\SOS\\SOSFemale.hkx",
+   "size": 944,
+   "sha256": "DAB1E4BAA2499C96283ABC0DD384B57A575AE6170BA4512601572E6D28328963"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/SOS/SOSMale.hkx",
+   "path": "meshes\\auxbones\\SOS\\SOSMale.hkx",
+   "size": 944,
+   "sha256": "A5C02BCC20744197922F274663BACCCC85E449706E42CF2D7911859EE66CFCC3"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Animations/TngBendDown.hkx",
+   "path": "meshes\\auxbones\\TNG\\Animations\\TngBendDown.hkx",
+   "size": 1936,
+   "sha256": "F28C07C70BA4539BB769D22F133D79E403761D4B2B4E2167EE70A2FACBAC6EDC"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Animations/TngBendUp.hkx",
+   "path": "meshes\\auxbones\\TNG\\Animations\\TngBendUp.hkx",
+   "size": 1904,
+   "sha256": "E7C4A25E18A137958310EB2DDE3A8F04A4FD480092C3DD1245B34B3DC1C5A0FE"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Animations/TngErect.hkx",
+   "path": "meshes\\auxbones\\TNG\\Animations\\TngErect.hkx",
+   "size": 1712,
+   "sha256": "1D7C067959CA5A4131DFB4064FE07FAE3316F6C302E31FB54B2E6BB12F9E6E2E"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Animations/TngFastErect.hkx",
+   "path": "meshes\\auxbones\\TNG\\Animations\\TngFastErect.hkx",
+   "size": 2560,
+   "sha256": "808B3A0EC392F6980D420CBFE32ECC61222671B47EC68E599AA9EECA1BEDCD77"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Animations/TngFlaccid.hkx",
+   "path": "meshes\\auxbones\\TNG\\Animations\\TngFlaccid.hkx",
+   "size": 1728,
+   "sha256": "E345F257F0EA993E49EB8F356109D533F9A38D7A57AB9C6109652F33F251DFB4"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Animations/TngSlowErect.hkx",
+   "path": "meshes\\auxbones\\TNG\\Animations\\TngSlowErect.hkx",
+   "size": 2736,
+   "sha256": "9CB1C684A5F43BD333662A7346BC14859EA3FD46A2870618F728A1518D7CE582"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Behaviors/TngFemaleBehavior.hkx",
+   "path": "meshes\\auxbones\\TNG\\Behaviors\\TngFemaleBehavior.hkx",
+   "size": 40240,
+   "sha256": "2FC463D33876D8B3F100EC7F2DB43452EC6CAD3A0A7A19BB60D65ACB58DFA221"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Behaviors/TngMaleBehavior.hkx",
+   "path": "meshes\\auxbones\\TNG\\Behaviors\\TngMaleBehavior.hkx",
+   "size": 40240,
+   "sha256": "8132CDE4FB3682B682780AE48B94BB3905071BE7E0973274ABF9A2ACE6859FCE"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Character Assets/TngSkeleton.hkx",
+   "path": "meshes\\auxbones\\TNG\\Character Assets\\TngSkeleton.hkx",
+   "size": 1712,
+   "sha256": "9F16BE7D43F6D2E0AD7AD301A648F2A92B16503FA4045AD2BD9154DE9F71C1E8"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Characters/TngFemaleCharacter.hkx",
+   "path": "meshes\\auxbones\\TNG\\Characters\\TngFemaleCharacter.hkx",
+   "size": 2016,
+   "sha256": "226443EA6A8DA82527560831390073DF3A307C1904F47A65E083F9FFC99D5471"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Characters/TngMaleCharacter.hkx",
+   "path": "meshes\\auxbones\\TNG\\Characters\\TngMaleCharacter.hkx",
+   "size": 2016,
+   "sha256": "85BCEBCE5F5DAF056A348E4B01A1FC1F9D43CD3CC8070F7A664C070EFB49CC79"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Offset/TngOffsetFemale.hkx",
+   "path": "meshes\\auxbones\\TNG\\Offset\\TngOffsetFemale.hkx",
+   "size": 1744,
+   "sha256": "0D01FB661306246A9AA3FEB96099105D0C7F27D1E207FA4275DAEC7CF2486E0A"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/Offset/TngOffsetMale.hkx",
+   "path": "meshes\\auxbones\\TNG\\Offset\\TngOffsetMale.hkx",
+   "size": 1744,
+   "sha256": "A931CC9282694F545D3C67079C413147F69BB2FC37D818F57C33C77BDC487AB3"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/TNGFemale.hkx",
+   "path": "meshes\\auxbones\\TNG\\TNGFemale.hkx",
+   "size": 944,
+   "sha256": "DAB1E4BAA2499C96283ABC0DD384B57A575AE6170BA4512601572E6D28328963"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/meshes/auxbones/TNG/TNGMale.hkx",
+   "path": "meshes\\auxbones\\TNG\\TNGMale.hkx",
+   "size": 944,
+   "sha256": "A5C02BCC20744197922F274663BACCCC85E449706E42CF2D7911859EE66CFCC3"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/scripts/TNG_MCM.pex",
+   "path": "scripts\\TNG_MCM.pex",
+   "size": 31452,
+   "sha256": "403B77EC030E1C2E68DD501A9F2836444227C06B9070BA97F00265F02C3FFF49"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/scripts/TNG_PapyrusUtil.pex",
+   "path": "scripts\\TNG_PapyrusUtil.pex",
+   "size": 2262,
+   "sha256": "A2EB91FA85DD44DBC12D3196A3BDD4FB4C86C78CCEEA63218D8452063152FEC6"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/skse/plugins/TheNewGentleman.dll",
+   "path": "skse\\plugins\\TheNewGentleman.dll",
+   "size": 1254400,
+   "sha256": "18539137760E79A06582187F0F2680935EC1BE635A451E863B479EC887B264D1"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/argonianmale/argonianmalebody.dds",
+   "path": "textures\\actors\\character\\argonianmale\\argonianmalebody.dds",
+   "size": 5592580,
+   "sha256": "1326D1B0B7EFBE83CFDDB3307F882845CA5492A70881F3276FA6E0DE55932C6F"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/argonianmale/argonianmalebody_msn.dds",
+   "path": "textures\\actors\\character\\argonianmale\\argonianmalebody_msn.dds",
+   "size": 5592580,
+   "sha256": "03AFE050350840AC8BE298C04FD25C4F80222E91CF34B232140F043561D5A17D"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/argonianmale/argonianmalebody_s.dds",
+   "path": "textures\\actors\\character\\argonianmale\\argonianmalebody_s.dds",
+   "size": 2796364,
+   "sha256": "C2C02AB67C742FB38F810CFD8A8FF73B37B9A06CB4087C4547C07600334A538A"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/khajiitmale/bodymale.dds",
+   "path": "textures\\actors\\character\\khajiitmale\\bodymale.dds",
+   "size": 5592580,
+   "sha256": "AAD013098E33B42104BE78E70BAA6352B041E1DF4120CC94DA0B72C575BE3E10"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/khajiitmale/bodymale_msn.dds",
+   "path": "textures\\actors\\character\\khajiitmale\\bodymale_msn.dds",
+   "size": 5592580,
+   "sha256": "F28609A215287D32C3FD27F41F91F784D4B7DD6BEE8C792FB4885D2CFE6B4D22"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/khajiitmale/bodymale_s.dds",
+   "path": "textures\\actors\\character\\khajiitmale\\bodymale_s.dds",
+   "size": 2796364,
+   "sha256": "9230F1E5AA62A644ECF3F00D7DCC8D3E5264D17BBAD18258FC1BF28E900F699E"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/Smurf Average/malegenitals_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\Smurf Average\\malegenitals_1_msn.dds",
+   "size": 1398276,
+   "sha256": "07852854D99A69724141FAB9BDD02521F1F7AB70803C25255A0AE118DA33CEF6"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/Smurf Average/malegenitals_argonian_1.dds",
+   "path": "textures\\actors\\character\\sos\\Smurf Average\\malegenitals_argonian_1.dds",
+   "size": 1398276,
+   "sha256": "A325CB8C21DB842CC957F13671C1679EB338BE98BB6E062D5DE38F12E75C9EDA"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/Smurf Average/malegenitals_argonian_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\Smurf Average\\malegenitals_argonian_1_msn.dds",
+   "size": 1398276,
+   "sha256": "CA56302C3959211040598EF328B3AB71CDA8A39C4E19F021E4F4958AF9F32962"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/Smurf Average/malegenitals_khajiit_1.dds",
+   "path": "textures\\actors\\character\\sos\\Smurf Average\\malegenitals_khajiit_1.dds",
+   "size": 1398276,
+   "sha256": "A90A63D6EEAC5E977F34A535EB484B54C1865094B6D542A10233E1A3F4212869"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/Smurf Average/malegenitals_khajiit_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\Smurf Average\\malegenitals_khajiit_1_msn.dds",
+   "size": 1398276,
+   "sha256": "10F724E680AB391C79DBD20BFF76769E5CD040EF81FD8BA15AFEBACC1358A4DF"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Muscular/malegenitals_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Muscular\\malegenitals_1_msn.dds",
+   "size": 1398276,
+   "sha256": "3C72597BC1C7F1B304878B569C0BCEE7F4D6A60B9AA73600CA0B535A36FF95E7"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Muscular/malegenitals_argonian_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Muscular\\malegenitals_argonian_1_msn.dds",
+   "size": 1398276,
+   "sha256": "492E9F1CDFF765F393600C59E8CC100FBDB4A6F40E4AFBD84B74457B5A6AD17F"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Muscular/malegenitals_khajiit_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Muscular\\malegenitals_khajiit_1_msn.dds",
+   "size": 1398276,
+   "sha256": "3C72597BC1C7F1B304878B569C0BCEE7F4D6A60B9AA73600CA0B535A36FF95E7"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Muscular/malegenitals_old_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Muscular\\malegenitals_old_1_msn.dds",
+   "size": 1398276,
+   "sha256": "3C72597BC1C7F1B304878B569C0BCEE7F4D6A60B9AA73600CA0B535A36FF95E7"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Regular/malegenitals_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Regular\\malegenitals_1_msn.dds",
+   "size": 1398276,
+   "sha256": "E9769DAD53AEB2DEAF6BE141D8790310CDAD811DCC5D89AD35D2214EBF339B59"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Regular/malegenitals_argonian_1.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Regular\\malegenitals_argonian_1.dds",
+   "size": 1398276,
+   "sha256": "ADE15948977FF859E8722C044BAD715E42CFA4FBEC1DDD60FB8E3033A7AC21BE"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Regular/malegenitals_argonian_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Regular\\malegenitals_argonian_1_msn.dds",
+   "size": 1398276,
+   "sha256": "D1F798772B4FD41A58514F5310ECE307C246859323E9BC6F6F8462D7E40387A5"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Regular/malegenitals_argonian_1_s.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Regular\\malegenitals_argonian_1_s.dds",
+   "size": 699212,
+   "sha256": "915E36C6427E31635E8778E3DDC107FC742CD9E3A2B8303141620B47E6F1EDEC"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Regular/malegenitals_khajiit_1.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Regular\\malegenitals_khajiit_1.dds",
+   "size": 1398276,
+   "sha256": "4057F5EC306261633A077E4616EA06F511A916B98CF15FD295A9801B3644F00E"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Regular/malegenitals_khajiit_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Regular\\malegenitals_khajiit_1_msn.dds",
+   "size": 1398276,
+   "sha256": "E9769DAD53AEB2DEAF6BE141D8790310CDAD811DCC5D89AD35D2214EBF339B59"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Regular/malegenitals_khajiit_1_s.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Regular\\malegenitals_khajiit_1_s.dds",
+   "size": 699212,
+   "sha256": "8D1239B273AAE5539A5D3BDB6ACCE0F0BCD8D6C62DF39FA1DE3E6283054CE2CC"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/textures/actors/character/sos/VectorPlexus Regular/malegenitals_old_1_msn.dds",
+   "path": "textures\\actors\\character\\sos\\VectorPlexus Regular\\malegenitals_old_1_msn.dds",
+   "size": 1398276,
+   "sha256": "E9769DAD53AEB2DEAF6BE141D8790310CDAD811DCC5D89AD35D2214EBF339B59"
+  },
+  {
+   "source": 104215,
+   "entry": "Core/TheNewGentleman.esp",
+   "path": "TheNewGentleman.esp",
+   "size": 144945,
+   "sha256": "01BC253613AB583531CCF87EEAE979675C71E8CDBF45D43A9E0A586B34A85494"
+  }
+ ]
+}

@@ -67,6 +67,9 @@ En la pestaña **INICIO**, pulsa **JUGAR** para abrir Skyrim Together directamen
 | ✅ **Verificacion** | Comprueba los 7579 hashes SHA-256 tras instalar. |
 | 🔧 **Reparar** | Detecta archivos dañados o faltantes y los repara. |
 | ↩️ **Revertir** | Restaura los archivos originales desde el backup. |
+| 🧍 **Mismos cuerpos para todos** | Cuerpos, ropa y fisicas iguales en todos los jugadores, con estilo normal, variado o muy variado. |
+| 🧔 **Cuerpos de hombre** | Opcional: cuerpos de hombre detallados (The New Gentleman). |
+| 🎭 **Cuerpos distintos por NPC** | Opcional: RaceMenu + OBody NG + SkyUI; cada NPC adulto lleva siempre el mismo cuerpo, igual para todos. |
 | 🔄 **Auto-update** | Se actualiza solo cuando hay una version nueva en GitHub. |
 | 🔍 **Buscar mods** | Barra de busqueda por nombre, descripcion y categoria. |
 
@@ -74,8 +77,9 @@ En la pestaña **INICIO**, pulsa **JUGAR** para abrir Skyrim Together directamen
 
 ## Que NO hace
 
-- No agrega plugins (ESP, ESM, ESL, DLL)
-- No modifica INI, SKSE, ENB, Creation Club, partidas ni servidor
+- No agrega plugins (ESP, ESM, ESL, DLL), salvo las fisicas (CBPC) y las dos casillas opcionales de cuerpos (TNG; RaceMenu + OBody + SkyUI), que se quitan con un clic
+- No modifica Creation Club, partidas ni servidor (antes de activar OBody guarda una copia de tus partidas)
+- No toca INI del juego ni pone ENB
 - No reinstala el juego
 - No redistribuye archivos de Nexus — cada descarga pasa por tu cuenta
 - No sustituye el instalador de Skyrim Together

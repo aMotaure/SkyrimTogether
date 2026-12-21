@@ -165,7 +165,7 @@ def _is_ours(target: Path, current_sha: str, entry: JournalEntry) -> bool:
     Hasta la v1.6.1 se apuntaba el hash esperado aunque la descarga fuera otra
     version del mod; esos archivos se reconocen porque se escribieron en ese momento.
     """
-    if current_sha.upper() == entry.installed_sha256.upper():
+    if current_sha.upper() in (entry.installed_sha256.upper(), entry.previous_sha256):
         return True
     if entry.exact:
         return False
@@ -178,6 +178,7 @@ def revert_pack(
     journal: Journal,
     *,
     progress_cb: Callable[[int, int], None] | None = None,
+    extra: frozenset[str] = frozenset(),
 ) -> RevertResult:
     """Revierte la instalación del pack usando el diario."""
     if is_game_process_running():
@@ -191,7 +192,7 @@ def revert_pack(
     for i, entry in enumerate(reversed(journal.entries)):
         if entry.data_path.lower() in keep:
             continue
-        valid, norm = validate_data_path(entry.data_path)
+        valid, norm = validate_data_path(entry.data_path, extra)
         if not valid:
             result.errors.append((entry.data_path, "ruta no válida"))
             continue
@@ -245,7 +246,12 @@ def revert_pack(
                 if backup_path.is_file() and sha256_file(backup_path) == (
                         entry.original_sha256 or "").upper():
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(str(backup_path), str(target))
+                    tmp = target.with_name(target.name + ".sw-nuevo")
+                    try:
+                        shutil.copy2(str(backup_path), str(tmp))
+                        os.replace(tmp, target)
+                    finally:
+                        tmp.unlink(missing_ok=True)
                     result.restored.append(entry.data_path)
                 else:
                     keep.add(entry.data_path.lower())

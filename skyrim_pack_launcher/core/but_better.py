@@ -34,6 +34,10 @@ State = Literal["sin_reborn", "falta", "vieja", "ok"]
 Progress = Callable[[int, int, str], None]
 
 
+class MissingError(RuntimeError):
+    """Falta el ejecutable de But Better; puede haberlo quitado el antivirus."""
+
+
 @dataclass(frozen=True)
 class Target:
     version: str

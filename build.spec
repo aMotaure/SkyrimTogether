@@ -37,6 +37,8 @@ a = Analysis(
         ('data/SkyrimT-Pack-v23.lock.json', 'data'),
         ('data/SkyrimT-Assets-v23.csv', 'data'),
         ('data/SkyrimT-Bodies.json', 'data'),
+        ('data/SkyrimT-Men.json', 'data'),
+        ('data/SkyrimT-OBody.json', 'data'),
         ('data/but-better.json', 'data'),
         ('Recursos-Visuales/PNG', 'Recursos-Visuales/PNG'),
         ('Recursos-Visuales/fondo-skyrim.png', 'Recursos-Visuales'),

@@ -9,12 +9,14 @@ import tempfile
 import time
 import unittest
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from skyrim_pack_launcher.core import bodies, drive, verifier
+from skyrim_pack_launcher.core import bodies, drive, together_install, verifier
 from skyrim_pack_launcher.core.config import Asset
 from skyrim_pack_launcher.core.extractor import extract_assets_from_archive
 from skyrim_pack_launcher.core.hasher import sha256_bytes
@@ -41,10 +43,13 @@ class Base(unittest.TestCase):
             self.addCleanup(p.stop)
         self.recipe = bodies.BodiesRecipe(
             [], {}, [], {F0: 6, F1: 6, ARMOR: 5}, {"files": {F0: 4, F1: 4}},
-            {ARMOR: sha256_bytes(b"MALA!")}, "rev")
+            {ARMOR: sha256_bytes(b"MALA!")}, "rev",
+            {"normal": {"label": "N", "sliders": {}}, "variado": {"label": "V", "sliders": {"Base": {"A": [-30, 45], "B": [2, 0]}}}},
+            "variado")
         self.out = self.make("out", {F0: b"normal", F1: b"NORMAL", ARMOR: b"buena"})
         nude = self.make("nude", {F0: b"nude", F1: b"NUDE"})
-        bodies._save_cache(self.recipe, self.out, nude)
+        for style in self.recipe.styles:
+            bodies._save_cache(self.recipe, style, self.out, nude)
 
     def make(self, name: str, files: dict[str, bytes]) -> Path:
         for rel, data in files.items():
@@ -63,8 +68,8 @@ class Base(unittest.TestCase):
         return {str(f.relative_to(self.data)): f.read_bytes()
                 for f in self.data.rglob("*") if f.is_file()}
 
-    def install(self, nude: bool = False) -> None:
-        bodies.install(self.recipe, self.out, self.data, lambda *a: None, nude)
+    def install(self, nude: bool = False, style: str = "normal") -> None:
+        bodies.install(self.recipe, self.out, self.data, style, lambda *a: None, nude)
 
     def uninstall(self) -> verifier.RevertResult:
         return verifier.revert_pack(self.data, Journal.load(self.data.parent))
@@ -117,10 +122,96 @@ class Cuerpos(Base):
         self.put(ARMOR, b"MALA!")
         self.assertEqual(bodies.installed_count(self.recipe, self.data), 2)
 
+    def test_estilo_puesto_y_cambio_a_medias(self) -> None:
+        self.assertEqual(bodies.installed_style(self.data), "normal")   # PC con la v1.6.2
+        self.install(style="variado")
+        self.assertEqual(bodies.installed_style(self.data), "variado")
+        with mock.patch.object(bodies, "_copy", side_effect=OSError("corte")):
+            self.out = self.make("out2", {F0: b"otro..", F1: b"OTRO..", ARMOR: b"otra."})
+            with self.assertRaises(OSError):
+                self.install(style="normal")
+        self.assertIsNone(bodies.installed_style(self.data))
+        with self.assertRaises(bodies.BodiesError):
+            bodies.set_nude(self.recipe, self.data, True)
+        self.install(style="normal")
+        self.assertEqual(bodies.installed_style(self.data), "normal")
+        self.uninstall()
+        self.assertEqual(self.read(), {})
+
+    def cut_at(self, n: int, style: str) -> None:
+        """Corte de luz al copiar la malla n: nada de lo que venga despues llega a hacerse."""
+        real, calls = bodies._copy, []
+
+        def broken(src: Path, dst: Path) -> None:
+            calls.append(dst)
+            if len(calls) == n:
+                raise SystemExit("corte de luz")
+            real(src, dst)
+        with mock.patch.object(bodies, "_copy", broken), self.assertRaises(SystemExit), \
+                mock.patch.object(Journal, "save", self.save_until(lambda: len(calls) >= n)):
+            self.install(style=style)
+
+    @staticmethod
+    def save_until(dead):
+        real = Journal.save
+        return lambda journal: None if dead() else real(journal)
+
+    def test_corte_de_luz_en_cualquier_malla(self) -> None:
+        otra = {F0: b"otro..", F1: b"OTRO..", ARMOR: b"otra."}
+        for previo in (False, True):            # instalacion nueva / cambio de estilo
+            for n in (1, 2, 3):
+                for reinstala in ("no", "variado", "normal"):
+                    with self.subTest(previo=previo, n=n, reinstala=reinstala):
+                        shutil.rmtree(self.data.parent)
+                        self.data.mkdir(parents=True)
+                        self.put(F1, b"cuerpo del jugador")
+                        first = self.out
+                        if previo:
+                            self.install(style="normal")
+                        self.out = self.make("out2", otra)
+                        self.cut_at(n, "variado")
+                        self.assertIsNone(bodies.installed_style(self.data))
+                        if reinstala != "no":
+                            self.out = self.out if reinstala == "variado" else first
+                            self.install(style=reinstala)
+                            self.assertEqual(bodies.installed_style(self.data), reinstala)
+                        self.out = first
+                        self.uninstall()
+                        self.assertEqual(self.read(), {F1: b"cuerpo del jugador"})
+
+    def test_presets_del_estilo(self) -> None:
+        tool = self.tmp / "tool"
+        (tool / "SliderPresets").mkdir(parents=True)
+        (tool / "SliderPresets" / "a.xml").write_text(
+            '<SliderPresets><Preset name="Base" set="S"><Group name="G"/>'
+            '<SetSlider name="A" size="big" value="10"/></Preset></SliderPresets>', encoding="utf-8")
+        recipe = replace(self.recipe, steps=[{"preset": "Base"}, {"preset": "Base"}], nude={
+            "files": {}, "base_preset": "Base", "preset": "Desnuda", "zaps": ["No Bra"]})
+        bodies._write_presets(tool, recipe, "variado")
+        root = ElementTree.parse(tool / "SliderPresets" / "SpanishWorld.xml").getroot()
+        got = {p.get("name"): {(s.get("name"), s.get("size")): float(s.get("value"))
+                               for s in p.iter("SetSlider")} for p in root}
+        style = {("A", "small"): -30, ("A", "big"): 55, ("B", "small"): 2, ("B", "big"): 0}
+        self.assertEqual(got, {"SpanishWorld - Base": style, "Desnuda": {
+            **style, ("No Bra", "small"): 100, ("No Bra", "big"): 100}})
+
+    def test_los_estilos_no_cambian_el_npc_mediano(self) -> None:
+        recipe = bodies.BodiesRecipe.load(DATA / "SkyrimT-Bodies.json")
+        self.assertEqual(list(recipe.styles), ["normal", "variado", "muy_variado"])
+        self.assertEqual(recipe.styles["normal"]["sliders"], {})
+        for style in recipe.styles.values():
+            for sliders in style["sliders"].values():
+                for name, (small, big) in sliders.items():
+                    self.assertAlmostEqual(0.6 * small + 0.4 * big, 0, delta=0.01, msg=name)
+
     def test_receta_real(self) -> None:
         recipe = bodies.BodiesRecipe.load(DATA / "SkyrimT-Bodies.json")
         self.assertFalse([r for r in recipe.files if "child" in r])
-        self.assertEqual(sorted(recipe.nude["files"]), [F0, F1])
+        tri = r"meshes\actors\character\character assets\femalebody.tri"
+        self.assertEqual(sorted(recipe.nude["files"]), sorted([F0, F1, tri]))
+        # datos de forma para RaceMenu/OBody: uno por malla con forma, ninguno infantil
+        self.assertEqual(sum(r.endswith(".nif") for r in recipe.files), 1615)
+        self.assertEqual(sum(r.endswith(".tri") for r in recipe.files), 811)
         raw = json.loads((DATA / "SkyrimT-Bodies.json").read_text(encoding="utf-8"))
         raw["files"][r"meshes\actors\character\character assets\childbody.nif"] = 1
         bad = self.tmp / "mala.json"
@@ -263,6 +354,204 @@ class Descargas(Base):
             self.assertEqual(scan_downloads(folder, m.subset([src])), {})
             self.assertIsNone(watch_download_folder(folder, src, accept_by_name=True))
             f.unlink()
+
+
+class Ventana(Base):
+    """Metodos de la ventana que no necesitan pantalla."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        from skyrim_pack_launcher import gui
+        self.gui = gui
+        self.app = gui.LauncherApp.__new__(gui.LauncherApp)
+        self.app.recipe = self.recipe
+        self.app.game_info = mock.Mock(data_dir=self.data, game_dir=self.data.parent)
+        self.app._BODIES_PREFS = self.tmp / "prefs.json"
+        self.app._wanted_nude = None
+        self.app.root = None
+
+    def test_preferencias_estropeadas(self) -> None:
+        for text in ('{"style":[],"nude":"no"}', '{"style":{},"nude":3}', "[]", "{", "null", '"x"'):
+            self.app._BODIES_PREFS.write_text(text, encoding="utf-8")
+            self.assertEqual(self.app._load_style_pref(), "variado")
+            self.assertIsNone(self.app._load_nude_pref())
+        self.app._save_body_prefs(style="normal", nude=True)
+        self.assertEqual((self.app._load_style_pref(), self.app._load_nude_pref()), ("normal", True))
+
+    def test_reparar_no_mezcla_un_cuerpo_del_pack_base(self) -> None:
+        base = [Asset(1, 1, "x", F0, 9, "a"), Asset(1, 1, "y", "textures\\a.dds", 9, "b")]
+        pack = mock.Mock(assets=base)
+        self.app.full_manifest = mock.Mock()
+        self.app.full_manifest.optional_sources.return_value = []
+        self.install()
+        (self.data / F0).unlink()
+        with mock.patch.object(self.gui, "replace", lambda m, assets, asset_count: assets):
+            kept = self.app._keep_bodies(pack)
+        self.assertEqual([a.data_path for a in kept], ["textures\\a.dds"])
+
+    def test_corte_con_muy_pocas_mallas_no_parece_sin_instalar(self) -> None:
+        self.app.full_manifest = mock.Mock()
+        self.app.full_manifest.optional_sources.return_value = []
+        with mock.patch.object(bodies, "_copy", side_effect=OSError("corte")), \
+                self.assertRaises(OSError):
+            self.install()
+        self.assertEqual(self.app._bodies_state(), ("parcial", 0))
+
+    def test_rechazar_la_regeneracion_no_cambia_la_casilla(self) -> None:
+        self.app._save_body_prefs(nude=True)
+        self.app.full_manifest = mock.Mock()
+        self.app.full_manifest.optional_sources.return_value = []
+        self.install(nude=True)
+        shutil.rmtree(bodies.CACHE_DIR)
+        self.app.var_nude = mock.Mock()
+        self.app.var_nude.get.return_value = False
+        with mock.patch.object(self.gui, "is_game_process_running", lambda: False), \
+                mock.patch.object(self.gui.messagebox, "askyesno", return_value=False):
+            self.app._cmd_nude()
+        self.app.var_nude.set.assert_called_with(True)
+        # Acepta, pero luego cancela la instalacion: se ve que esta sin aplicar
+        self.app._cmd_bodies = mock.Mock()
+        self.app.lbl_bodies, self.app.btn_bodies = mock.Mock(), mock.Mock()
+        self.app._check_component = lambda c: True
+        with mock.patch.object(self.gui, "is_game_process_running", lambda: False), \
+                mock.patch.object(self.gui.messagebox, "askyesno", return_value=True):
+            self.app._cmd_nude()
+        self.assertIn("sin aplicar", self.app.lbl_bodies.configure.call_args.kwargs["text"])
+        self.assertTrue(self.app._load_nude_pref())
+        self.app.var_nude.get.return_value = True       # vuelve atras
+        self.app._cmd_nude()
+        self.assertNotIn("sin aplicar", self.app.lbl_bodies.configure.call_args.kwargs["text"])
+        self.assertTrue(self.app._load_nude_pref())
+        self.assertIsNone(self.app._wanted_nude)
+
+    def test_cancelar_desinstalar_y_elegir_otra_vez(self) -> None:
+        self.app.full_manifest = mock.Mock()
+        self.app.full_manifest.optional_sources.return_value = []
+        self.app._wanted_nude = True
+        self.app._toast = mock.Mock()
+        self.app.var_nude = mock.Mock()
+        self.app.var_nude.get.return_value = False
+        self.app._cmd_nude()
+        self.assertIsNone(self.app._wanted_nude)
+        self.assertIs(self.app._load_nude_pref(), False)
+
+    def test_la_casilla_sigue_lo_que_hay_en_el_juego(self) -> None:
+        self.app.full_manifest = mock.Mock()
+        self.app.full_manifest.optional_sources.return_value = []
+        self.app.lbl_bodies, self.app.btn_bodies, self.app.var_nude = (mock.Mock() for _ in "123")
+        self.app._check_component = lambda c: True
+        self.app._save_body_prefs(nude=False)
+        self.install(nude=True)
+        self.app._refresh_bodies_box()
+        self.app.var_nude.set.assert_called_with(True)
+        self.assertIs(self.app._load_nude_pref(), True)
+
+    def test_but_better_comprobado_quita_solo_su_marca(self) -> None:
+        folder = self.data.parent / together_install.LAUNCHER_DIR
+        folder.mkdir()
+        for part in ("better", "reborn"):
+            (folder / (together_install.HALF_DONE + part)).touch()
+        bb = self.gui.but_better
+        with mock.patch.object(bb, "server_target", return_value=(mock.Mock(version="1"), True)), \
+                mock.patch.object(bb, "state", return_value="ok"), \
+                mock.patch.object(bb, "clean"):
+            self.app._update_but_better(self.data)
+        self.assertEqual([f.name for f in folder.iterdir()], [together_install.HALF_DONE + "reborn"])
+
+    def but_better(self, states: list[str], answer: bool | None = None, startup: bool = False,
+                   may_install: bool = False) -> tuple[mock.Mock, mock.Mock, mock.Mock]:
+        """Pasa por _sync_but_better sin red ni ventana. Devuelve (update, jugar, pregunta)."""
+        bb, play = self.gui.but_better, mock.Mock()
+        self.app._job = None
+        self.app.root = mock.Mock()
+        self.app.root.after = lambda ms, fn, *a: fn(*a)
+        self.app._run_threaded = lambda fn: fn()
+        self.app._toast = self.app._refresh_status = self.app._reset_progress = mock.Mock()
+        with mock.patch.object(bb, "server_target", return_value=(mock.Mock(version="1"), True)), \
+                mock.patch.object(bb, "state", side_effect=states), \
+                mock.patch.object(bb, "clean"), \
+                mock.patch.object(self.gui, "is_game_process_running", return_value=False), \
+                mock.patch.object(bb, "update", return_value=1) as update, \
+                mock.patch.object(self.gui.messagebox, "askyesno", return_value=False) as warn, \
+                mock.patch.object(self.gui.messagebox, "askyesnocancel", return_value=answer) as ask:
+            self.app._sync_but_better(None if startup else play, may_install)
+        self.warned = warn.called
+        return update, play, ask
+
+    def test_al_abrir_no_repone_but_better(self) -> None:
+        update, _, ask = self.but_better(["falta"], startup=True)
+        update.assert_not_called()
+        ask.assert_not_called()
+        self.assertIn("Falta", self.app._toast.call_args[0][0])
+
+    def test_jugar_pregunta_antes_de_reponer_but_better(self) -> None:
+        for answer, states, updates, plays in (
+                (True, ["falta", "falta", "ok"], 1, 1), (False, ["falta"], 0, 1), (None, ["falta"], 0, 0)):
+            update, play, ask = self.but_better(states, answer)
+            self.assertEqual((ask.call_count, update.call_count, play.call_count), (1, updates, plays))
+
+    def test_but_better_viejo_se_actualiza_sin_preguntar(self) -> None:
+        update, play, ask = self.but_better(["vieja", "ok"])
+        self.assertEqual((ask.call_count, update.call_count, play.call_count), (0, 1, 1))
+
+    def test_si_el_antivirus_lo_vuelve_a_quitar_no_insiste(self) -> None:
+        update, play, ask = self.but_better(["falta", "falta", "falta"], True)
+        self.assertEqual((ask.call_count, update.call_count, play.call_count), (1, 1, 0))
+        self.assertTrue(self.warned)
+
+
+class Together(Base):
+    def package(self, extra: bytes = b"") -> Path:
+        def zipped(name: str, files: dict[str, bytes]) -> Path:
+            with zipfile.ZipFile(self.tmp / name, "w") as z:
+                for k, v in files.items():
+                    z.writestr(k, v)
+            return self.tmp / name
+        inner = [
+            zipped("Skyrim Together Reborn.zip", {"SkyrimTogetherReborn/SkyrimTogether.exe": b"exe" + extra,
+                                                  "SkyrimTogetherReborn/b.dll": b"dll" + extra}),
+            zipped("Address Library.zip", {"Data/SKSE/Plugins/versionlib.bin": b"v" + extra}),
+        ]
+        out = self.tmp / "paquete.zip"
+        with zipfile.ZipFile(out, "w") as z:
+            for f in inner:
+                z.write(f, f.name)
+        return out
+
+    def run_install(self, package: Path) -> tuple[list[str], list[str]]:
+        work = self.tmp / "work"
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir()
+        return together_install.install_package(
+            package, work, self.data.parent, self.data, lambda *a: None)
+
+    def test_corte_a_mitad_deja_archivos_enteros_y_se_nota(self) -> None:
+        self.assertEqual(self.run_install(self.package())[0], ["Address Library", "Together Reborn"])
+        self.assertFalse(together_install.is_half_done(self.data.parent))
+        before = self.read()
+        real = os.replace
+
+        def broken(src, dst) -> None:
+            if str(dst).endswith("SkyrimTogether.exe"):
+                raise SystemExit("corte de luz")
+            real(src, dst)
+        with mock.patch.object(together_install.os, "replace", broken), self.assertRaises(SystemExit):
+            self.run_install(self.package(b"2"))
+        self.assertTrue(together_install.is_half_done(self.data.parent))
+        after = {k: v for k, v in self.read().items() if k in before}
+        self.assertEqual(after["SkyrimTogetherReborn\\b.dll"], b"dll2")
+        self.assertEqual(after["SkyrimTogetherReborn\\SkyrimTogether.exe"], b"exe")
+        self.run_install(self.package(b"2"))
+        self.assertFalse(together_install.is_half_done(self.data.parent))
+        self.assertEqual({k: v[-1:] for k, v in self.read().items()}, {k: b"2" for k in before})
+
+    def test_si_no_llega_a_tocar_nada_no_queda_a_medias(self) -> None:
+        self.run_install(self.package())
+        with mock.patch.object(together_install.os, "replace", side_effect=OSError("en uso")), \
+                mock.patch.object(together_install.time, "sleep"):
+            _, errors = self.run_install(self.package(b"2"))
+        self.assertEqual(len(errors), 4)
+        self.assertFalse(together_install.is_half_done(self.data.parent))
 
 
 if __name__ == "__main__":
