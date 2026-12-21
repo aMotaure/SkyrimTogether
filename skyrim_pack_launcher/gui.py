@@ -16,7 +16,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.8.1"
+LAUNCHER_VERSION = "1.8.2"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -1762,14 +1762,14 @@ class LauncherApp:
             self.var_men.set(men_state != "no")
             self.chk_men.configure(
                 text="Hombres sin ropa interior (desnudo completo)" if men_state != "parcial"
-                else "Hombres: quedó a medias. Desmárcala y vuelve a marcarla.",
+                else "Hombres: quedó a medias. Púlsala para repararlo.",
                 fg=PAL["warning"] if men_state == "parcial" else PAL["text"])
         if hasattr(self, "chk_obody"):
             ob_state = self._obody_state()
             self.var_obody.set(ob_state != "no")
             self.chk_obody.configure(
                 text="Cuerpos distintos en cada NPC (RaceMenu + OBody)" if ob_state != "parcial"
-                else "RaceMenu y OBody: quedó a medias. Desmárcala y vuelve a marcarla.",
+                else "RaceMenu y OBody: quedó a medias. Púlsala para repararlo.",
                 fg=PAL["warning"] if ob_state == "parcial" else PAL["text"])
         state, n = self._bodies_state()
         if state == "ok" and self._wanted_nude is None:
@@ -1917,7 +1917,8 @@ class LauncherApp:
 
     def _cmd_men(self) -> None:
         """Pone o quita el desnudo de los hombres adultos. Solo se ve en este PC."""
-        want = self.var_men.get()
+        # Un clic en una casilla a medias la repara en vez de quitarla
+        want = self.var_men.get() or self._men_state() == "parcial"
         self.var_men.set(not want)      # manda lo que hay en el juego: se cambia al terminar
         if not self._check_ready():
             return
@@ -1991,7 +1992,8 @@ class LauncherApp:
 
     def _cmd_obody(self) -> None:
         """Pone o quita RaceMenu y OBody, con el reparto fijo de cuerpos del server."""
-        want = self.var_obody.get()
+        # Un clic en una casilla a medias la repara en vez de quitarla
+        want = self.var_obody.get() or self._obody_state() == "parcial"
         self.var_obody.set(not want)    # manda lo que hay en el juego: se cambia al terminar
         if not self._check_ready():
             return
@@ -2009,7 +2011,7 @@ class LauncherApp:
             messagebox.showinfo(
                 "Cuerpos distintos en cada NPC", f"Primero instala {missing}.", parent=self.root)
             return
-        if obody.has_cache(self.obody):
+        if obody.upgrade_cache(self.obody):
             self._run_job("poner RaceMenu y OBody", self._do_obody, True)
             return
         size = sum(s.archive_size for s in self.obody.sources) / 1024 ** 2
@@ -3405,10 +3407,10 @@ class LauncherApp:
             lines.append("")
         if self._men_state() == "parcial":
             lines += ["Hombres sin ropa interior: quedó a medias.",
-                      "  → Desmarca la casilla y vuelve a marcarla.", ""]
+                      "  → Pulsa su casilla una vez para repararlo.", ""]
         if self._obody_state() == "parcial":
             lines += ["RaceMenu y OBody: quedó a medias.",
-                      "  → Desmarca la casilla y vuelve a marcarla.", ""]
+                      "  → Pulsa su casilla una vez para repararlo.", ""]
         body_state, n_bodies = self._bodies_state()
         if body_state == "parcial":
             lines.append(f"Cuerpos: tienes {n_bodies} de {len(self.recipe.files)} mallas del server.")
