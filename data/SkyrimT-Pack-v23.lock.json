@@ -4,13 +4,13 @@
   "recorded_install_date": "2026-12-13",
   "platform": "Windows / Steam",
   "recorded_game_exe_version": "1.7.104.0",
-  "mod_count": 66,
-  "archive_count": 69,
+  "mod_count": 69,
+  "archive_count": 72,
   "asset_count": 9074,
   "installed_bytes": 21406200999,
-  "download_bytes": 17797110404.0,
+  "download_bytes": 18363011336.0,
   "asset_manifest": "SkyrimT-Assets-v23.csv",
-  "asset_manifest_sha256": "3A9A3CD62CE3C2DA204083D1BB11BB9A46AF1A0CF9235F8F0777D1EBA1E7102E",
+  "asset_manifest_sha256": "9703C794EA1E2D16BCBAEC63702A17D2B2F9E9F22A5AF8DEA03B6B2A4B4371E2",
   "allowed_extensions": [
     ".dds",
     ".nif",
@@ -711,6 +711,42 @@
       "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/1988?tab=files&file_id=856472",
       "asset_count": 5,
       "optional": true
+    },
+    {
+      "nexus_mod_id": 201,
+      "nexus_file_id": 842905,
+      "archive": "BodySlide and Outfit Studio - v6.2.0 201 6.2.0 2026-11-21T21-35Z xDLPwUPQK.7z",
+      "archive_sha256": "F3C1AB6A6DD9D544BB0DFDC12F62CD5C89FFAF8994849BA6FD3A2A0FD994032D",
+      "archive_size": 14822105,
+      "label": "BodySlide (genera los cuerpos y la ropa)",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/201?tab=files&file_id=842905",
+      "asset_count": 0,
+      "optional": true,
+      "tool": true
+    },
+    {
+      "nexus_mod_id": 10980,
+      "nexus_file_id": 91220,
+      "archive": "UUNP Vanilla Outfits SE 2.3-10980-2-3-1557260971.7z",
+      "archive_sha256": "235E96BEA5D0266F07655D17B92315895D8490EEC98DE318DFE053C02B96289F",
+      "archive_size": 525726211,
+      "label": "UUNP Vanilla Outfits (ropa de mujer)",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/10980?tab=files&file_id=91220",
+      "asset_count": 0,
+      "optional": true,
+      "tool": true
+    },
+    {
+      "nexus_mod_id": 21224,
+      "nexus_file_id": 852863,
+      "archive": "CBPC - Fomod installer - MAIN FILE 21224 1.8.2 2026-12-08T12-14Z L5WQb38sx.7z",
+      "archive_sha256": "952CC6A608FCB840B9BC43C8FB4AFC5FC1E73D221DF621825E8CADE73232E757",
+      "archive_size": 25352616,
+      "label": "CBPC (fisicas)",
+      "nexus_url": "https://www.nexusmods.com/skyrimspecialedition/mods/21224?tab=files&file_id=852863",
+      "asset_count": 0,
+      "optional": true,
+      "tool": true
     }
   ]
 }

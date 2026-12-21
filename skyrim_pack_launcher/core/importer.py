@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from .config import PackManifest, SourceArchive
-from .hasher import sha256_file
+from .hasher import sha256_cached, sha256_file
 
 log = logging.getLogger("launcher")
 
@@ -19,120 +19,60 @@ def scan_downloads(
     progress_cb=None,
     unverified: set[tuple[int, int]] | None = None,
 ) -> dict[tuple[int, int], Path]:
-    """Busca archivos en la carpeta que coincidan con los del pack.
+    """Busca en la carpeta (y subcarpetas) los archivos del pack.
 
-    Pasada 1: nombre exacto. Si hash coincide → verificado. Si no → aceptado como versión diferente.
-    Pasada 2: si quedan archivos sin encontrar, escanea TODOS los archivos
-              con extensión válida y los identifica por SHA-256.
-
-    Si se pasa `unverified` (set), se le añaden las keys de archivos cuyo hash no coincide.
+    1. Por contenido: mismo tamaño y mismo SHA-256, se llame como se llame.
+    2. Por nombre: otra version del archivo; se acepta y se apunta en `unverified`.
     """
     found: dict[tuple[int, int], Path] = {}
     if not folder.is_dir():
         return found
 
-    by_name: dict[str, SourceArchive] = {}
-    by_hash: dict[str, SourceArchive] = {}
-    for s in manifest.sources:
-        by_name[s.archive.lower()] = s
-        by_hash[s.archive_sha256.upper()] = s
+    by_size: dict[int, list[Path]] = {}
+    sizes: dict[Path, int] = {}
+    for f in folder.rglob("*"):
+        try:
+            if f.suffix.lower() in _ARCHIVE_EXTS and f.is_file():
+                sizes[f] = f.stat().st_size
+                by_size.setdefault(sizes[f], []).append(f)
+        except OSError:
+            continue
 
-    if not by_name:
-        return found
-
-    pending_names = dict(by_name)
-    pending_hashes = dict(by_hash)
-    total = len(pending_names)
-    done = 0
-
-    # --- Pasada 1: nombre exacto (busca en raíz y subcarpetas) ---
-    for name_lower, src in list(pending_names.items()):
-        candidate = folder / src.archive
-        if not candidate.is_file():
-            matches = list(folder.rglob(src.archive))
-            candidate = matches[0] if matches else candidate
-        if candidate.is_file():
+    total = len(manifest.sources)
+    pending: list[SourceArchive] = []
+    for done, src in enumerate(manifest.sources, 1):
+        for f in by_size.get(src.archive_size, []):
             try:
-                h = sha256_file(candidate)
+                if sha256_cached(f) == src.archive_sha256.upper():
+                    found[(src.nexus_mod_id, src.nexus_file_id)] = f
+                    log.info(f"SCAN: encontrado: {f.name}")
+                    break
             except OSError:
-                done += 1
-                if progress_cb:
-                    progress_cb(done, total)
                 continue
-            key = (src.nexus_mod_id, src.nexus_file_id)
-            if h.upper() == src.archive_sha256.upper():
-                found[key] = candidate
-                del pending_names[name_lower]
-                pending_hashes.pop(h.upper(), None)
-                log.info(f"SCAN: encontrado por nombre+hash: {src.archive}")
-            else:
-                min_size = max(src.archive_size * 0.3, 1024 * 100)
-                actual_size = candidate.stat().st_size
-                if actual_size >= min_size:
-                    found[key] = candidate
-                    del pending_names[name_lower]
-                    if unverified is not None:
-                        unverified.add(key)
-                    log.info(f"SCAN: encontrado por nombre (version diferente, {actual_size} bytes): {src.archive}")
-                else:
-                    log.info(f"SCAN: descartado por tamaño ({actual_size} < {min_size:.0f}): {src.archive}")
-        done += 1
+        else:
+            pending.append(src)
         if progress_cb:
             progress_cb(done, total)
 
-    if not pending_hashes:
-        return found
-
-    # --- Pasada 1b: nombre parcial (sin sufijo -modid-fileid) ---
-    if pending_names:
-        all_files = [
-            f for f in folder.iterdir()
-            if f.is_file() and f.suffix.lower() in _ARCHIVE_EXTS
-        ]
-        for candidate in all_files:
-            cname = candidate.name.lower()
-            if cname in {p.name.lower() for p in found.values()}:
-                continue
-            for name_lower, src in list(pending_names.items()):
-                base = src.archive.split("-" + str(src.nexus_mod_id))[0].lower()
-                if base and cname.startswith(base):
-                    key = (src.nexus_mod_id, src.nexus_file_id)
-                    found[key] = candidate
-                    del pending_names[name_lower]
-                    pending_hashes.pop(src.archive_sha256.upper(), None)
-                    if unverified is not None:
-                        unverified.add(key)
-                    log.info(f"SCAN: encontrado por nombre parcial: {candidate.name} → {src.archive}")
-                    break
-
-    # --- Pasada 2: buscar por hash en todos los archivos (recursivo) ---
-    log.info(f"SCAN: {len(pending_hashes)} archivos no encontrados por nombre, buscando por hash...")
-    candidates = [
-        f for f in folder.rglob("*")
-        if f.is_file() and f.suffix.lower() in _ARCHIVE_EXTS
-        and f.name.lower() not in {p.name.lower() for p in found.values()}
-    ]
-    total2 = len(candidates)
-    for i, candidate in enumerate(candidates):
-        try:
-            h = sha256_file(candidate)
-        except OSError:
-            continue
-        h_upper = h.upper()
-        src = pending_hashes.get(h_upper)
-        if src:
-            found[(src.nexus_mod_id, src.nexus_file_id)] = candidate
-            del pending_hashes[h_upper]
-            pending_names.pop(src.archive.lower(), None)
-            log.info(f"SCAN: encontrado por hash: {candidate.name} → {src.archive}")
-            if not pending_hashes:
+    used = set(found.values())
+    for src in pending:
+        base = src.archive.split("-" + str(src.nexus_mod_id))[0].lower()
+        min_size = max(src.archive_size * 0.3, 1024 * 100)
+        for f, size in sizes.items():
+            name = f.name.lower()
+            same = name == src.archive.lower() or (
+                f.parent == folder and base and name.startswith(base)
+            )
+            if same and f not in used and size >= min_size:
+                key = (src.nexus_mod_id, src.nexus_file_id)
+                found[key] = f
+                used.add(f)
+                if unverified is not None:
+                    unverified.add(key)
+                log.info(f"SCAN: encontrado por nombre (otra version, {size} bytes): {f.name}")
                 break
-        if progress_cb:
-            progress_cb(done + i + 1, total + total2)
-
-    if pending_hashes:
-        for src in pending_hashes.values():
-            log.warning(f"SCAN: NO encontrado: {src.archive}")
+        else:
+            log.warning(f"SCAN: NO encontrado en {folder}: {src.archive}")
 
     return found
 
@@ -144,15 +84,21 @@ def scan_multiple_folders(
     progress_cb=None,
     unverified: set[tuple[int, int]] | None = None,
 ) -> dict[tuple[int, int], Path]:
-    """Busca archivos del pack en varias carpetas, prioridad por orden."""
+    """Busca en varias carpetas: gana el archivo exacto y, si no, el primero por nombre."""
+    bad = unverified
     found: dict[tuple[int, int], Path] = {}
     for folder in folders:
         if not folder.is_dir():
             continue
-        sub_found = scan_downloads(folder, manifest, progress_cb=progress_cb, unverified=unverified)
+        sub_bad: set[tuple[int, int]] = set()
+        sub_found = scan_downloads(folder, manifest, progress_cb=progress_cb, unverified=sub_bad)
         for key, path in sub_found.items():
-            if key not in found:
+            if key not in found or (bad and key in bad and key not in sub_bad):
                 found[key] = path
+                if bad is not None:
+                    bad.discard(key)
+                    if key in sub_bad:
+                        bad.add(key)
     return found
 
 

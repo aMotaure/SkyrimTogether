@@ -99,10 +99,23 @@ def swap_exe(new: Path, current: Path) -> None:
         raise
 
 
+def popen_clean(cmd: list[str], cwd: Path, **kwargs) -> subprocess.Popen:
+    """Lanza un programa ajeno sin que use las DLL del launcher.
+
+    El bootloader fija la carpeta de DLL a _MEI y los procesos hijos la heredan.
+    """
+    kernel32 = ctypes.windll.kernel32
+    mei = getattr(sys, "_MEIPASS", None)
+    kernel32.SetDllDirectoryW(None)
+    try:
+        return subprocess.Popen(cmd, cwd=str(cwd), env=clean_child_env(), close_fds=True, **kwargs)
+    finally:
+        if mei:
+            kernel32.SetDllDirectoryW(str(mei))
+
+
 def relaunch(exe: Path) -> None:
-    # El bootloader fija la carpeta de DLL al _MEI viejo y los hijos la heredan
-    ctypes.windll.kernel32.SetDllDirectoryW(None)
-    subprocess.Popen([str(exe)], cwd=str(exe.parent), env=clean_child_env(), close_fds=True)
+    popen_clean([str(exe)], exe.parent)
 
 
 def heal_update_name(exe: Path) -> bool:

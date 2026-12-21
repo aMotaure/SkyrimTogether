@@ -21,6 +21,7 @@ class SourceArchive:
     nexus_url: str
     asset_count: int
     optional: bool = False
+    tool: bool = False     # se usa para generar/instalar, no trae assets del pack
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,7 @@ def load_lock(lock_path: Path) -> PackManifest:
             nexus_url=s["nexus_url"],
             asset_count=s["asset_count"],
             optional=bool(s.get("optional", False)),
+            tool=bool(s.get("tool", False)),
         ))
 
     manifest = PackManifest(

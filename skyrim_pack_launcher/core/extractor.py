@@ -86,6 +86,22 @@ def extract_all(archive_path: Path, dest: Path) -> None:
     )
 
 
+def extract_tree(archive_path: Path, dest: Path, prefix: str) -> None:
+    """Extrae solo la carpeta `prefix` de un .7z."""
+    dest.mkdir(parents=True, exist_ok=True)
+    tar = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "tar.exe")
+    if os.path.isfile(tar):
+        err = _run_extract_tool([tar, "-xf", str(archive_path), "-C", str(dest), f"{prefix}/*"])
+        if err is None and (dest / prefix).is_dir():
+            return
+        log.info(f"EXTRACT: tar.exe no puede con {archive_path.name} ({err}); probando py7zr")
+    import py7zr
+    with py7zr.SevenZipFile(str(archive_path), "r") as sz:
+        low = prefix.lower() + "/"
+        names = [n for n in sz.getnames() if n.replace("\\", "/").lower().startswith(low)]
+        sz.extract(path=str(dest), targets=names)
+
+
 def _normalize(name: str) -> str:
     return name.replace("/", "\\")
 

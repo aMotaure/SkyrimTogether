@@ -36,6 +36,7 @@ a = Analysis(
     datas=[
         ('data/SkyrimT-Pack-v23.lock.json', 'data'),
         ('data/SkyrimT-Assets-v23.csv', 'data'),
+        ('data/SkyrimT-Bodies.json', 'data'),
         ('Recursos-Visuales/PNG', 'Recursos-Visuales/PNG'),
         ('Recursos-Visuales/fondo-skyrim.png', 'Recursos-Visuales'),
         ('Recursos-Visuales/SpanishWorld-Skyrim.ico', 'Recursos-Visuales'),

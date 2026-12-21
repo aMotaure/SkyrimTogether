@@ -376,6 +376,21 @@ CATALOG: dict[int, ModInfo] = {
         "Esqueleto necesario para cuerpos BHUNP/HIMBO y animaciones.",
         "Cuerpos (opcional)",
     ),
+    10980: ModInfo(
+        "UUNP Vanilla Outfits (ropa de mujer)",
+        "Ropa y armaduras adaptadas al cuerpo femenino.",
+        "Cuerpos (opcional)",
+    ),
+    201: ModInfo(
+        "BodySlide (generador de cuerpos)",
+        "El launcher lo usa para crear los cuerpos del server. No se instala en Skyrim.",
+        "Cuerpos (opcional)",
+    ),
+    21224: ModInfo(
+        "CBPC (fisicas)",
+        "Fisica de los cuerpos, con la configuracion del server.",
+        "Cuerpos (opcional)",
+    ),
 }
 
 

@@ -27,6 +27,18 @@ def sha256_file(
     return h.hexdigest().upper()
 
 
+_cache: dict[tuple[str, int, int], str] = {}
+
+
+def sha256_cached(path: Path) -> str:
+    """Como sha256_file, pero no relee un archivo que no ha cambiado."""
+    st = path.stat()
+    key = (str(path).lower(), st.st_size, st.st_mtime_ns)
+    if key not in _cache:
+        _cache[key] = sha256_file(path)
+    return _cache[key]
+
+
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest().upper()
 

@@ -6,7 +6,7 @@ import webbrowser
 from pathlib import Path
 
 from .config import PackManifest, SourceArchive
-from .hasher import sha256_file
+from .hasher import sha256_cached
 
 
 class DownloadTracker:
@@ -71,41 +71,33 @@ def watch_download_folder(
     source: SourceArchive,
     *,
     accept_by_name: bool = False,
-    deep_scan: bool = False,
 ) -> Path | None:
-    """Busca el archivo esperado en la carpeta de descargas.
+    """Busca el archivo esperado en la carpeta, se llame como se llame.
 
-    Comprueba primero por nombre exacto (rapido). Solo recorre toda la
-    carpeta calculando hashes si deep_scan=True.
+    Nexus cambia el nombre de los archivos, asi que se identifica por tamaño
+    exacto y despues por SHA-256: solo se lee el archivo que puede ser.
     """
-    candidate = folder / source.archive
-    if candidate.is_file():
-        try:
-            size = candidate.stat().st_size
-        except OSError:
-            size = 0
-        if size > 0 and abs(size - source.archive_size) < source.archive_size * 0.1:
-            try:
-                h = sha256_file(candidate)
-                if h.upper() == source.archive_sha256.upper():
-                    return candidate
-            except OSError:
-                pass
-        if accept_by_name and size >= max(source.archive_size * 0.5, 1024):
-            return candidate
-    if not deep_scan:
+    try:
+        files = [
+            f for f in folder.iterdir()
+            if f.suffix.lower() in (".7z", ".zip", ".rar") and f.is_file()
+        ]
+    except OSError:
         return None
-    for f in folder.iterdir():
-        if not f.is_file() or f.suffix.lower() not in (".7z", ".zip", ".rar"):
-            continue
-        if f.name == source.archive:
-            continue
+    for f in files:
         try:
-            h = sha256_file(f)
-            if h.upper() == source.archive_sha256.upper():
+            if f.stat().st_size == source.archive_size and \
+                    sha256_cached(f) == source.archive_sha256.upper():
                 return f
         except OSError:
             continue
+    if accept_by_name:
+        candidate = folder / source.archive
+        try:
+            if candidate.stat().st_size >= max(source.archive_size * 0.5, 1024):
+                return candidate
+        except OSError:
+            pass
     return None
 
 
@@ -230,7 +222,7 @@ class NexusDownloadQueue:
                     self._emit(i, source, "Cancelado por el usuario")
                     break
 
-                if self._tracker.is_verified(source):
+                if self._tracker.verified_path(source):
                     self._completed.append(source)
                     continue
 
@@ -310,11 +302,10 @@ class NexusDownloadQueue:
 
             checks += 1
             lenient = elapsed > 8
-            deep = checks % 15 == 0
             for folder in self._watch_folders:
                 result = watch_download_folder(
                     folder, source,
-                    accept_by_name=lenient, deep_scan=deep,
+                    accept_by_name=lenient,
                 )
                 if result:
                     return result
