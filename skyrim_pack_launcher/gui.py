@@ -16,7 +16,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.8.0"
+LAUNCHER_VERSION = "1.8.1"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -1780,22 +1780,19 @@ class LauncherApp:
                 self._save_body_prefs(nude=actual)
         cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
         physics = self._check_component(cbpc)
-        chosen, group = self._load_style_pref(), self.recipe.group_style
+        chosen = self._load_style_pref()
         installed = bodies.installed_style(self.game_info.data_dir) if state == "ok" else None
         label = {k: v["label"] for k, v in self.recipe.styles.items()}
         if state == "ok" and self._wanted_nude is not None:
             text, color, btn = ("Cambio de ropa interior sin aplicar: hay que generar los cuerpos."
                                 ), PAL["warning"], "  APLICAR EL CAMBIO  "
         elif state == "ok" and installed != chosen:
-            text = f"Tienes «{label.get(installed, installed)}». "
-            text += ("Pulsa para tener el mismo mundo que tu grupo." if chosen == group
-                     else f"Con «{label[chosen]}» verás otros cuerpos que tu grupo.")
+            text = (f"Tienes «{label.get(installed, installed)}». "
+                    f"Pulsa para poner «{label[chosen]}».")
             color, btn = PAL["warning"], f"  PONER {label[chosen].upper()}  "
-        elif state == "ok" and physics and installed != group:
-            text, color, btn = (f"Instalados. Tu grupo usa «{label[group]}»: ves otros cuerpos."
-                                ), PAL["warning"], "  REINSTALAR  "
         elif state == "ok" and physics:
-            text, color, btn = "✔ Instalados: los mismos que todo el server.", PAL["success"], "  REINSTALAR  "
+            text, color, btn = (f"✔ Instalados: «{label.get(installed, installed)}»."
+                                ), PAL["success"], "  REINSTALAR  "
         elif state == "ok":
             text, color, btn = "Cuerpos puestos. Faltan las físicas (CBPC).", PAL["warning"], "  INSTALAR FÍSICAS  "
         elif state == "parcial":
@@ -1827,7 +1824,7 @@ class LauncherApp:
             json.dumps({**self._body_prefs(), **changes}), encoding="utf-8")
 
     def _load_style_pref(self) -> str:
-        """Estilo elegido; si no ha elegido ninguno, el del grupo."""
+        """Estilo elegido; si no ha elegido ninguno, el recomendado."""
         style = self._body_prefs().get("style")
         known = isinstance(style, str) and style in self.recipe.styles
         return style if known else self.recipe.group_style
@@ -3302,9 +3299,7 @@ class LauncherApp:
                 done_msg = f"Pack instalado correctamente ({n} archivos)."
                 if with_bodies:
                     done_msg = (
-                        f"Cuerpos, ropa y físicas instalados: «{self.recipe.styles[style]['label']}»."
-                        + ("\nYa tienes lo mismo que todo el server."
-                           if style == self.recipe.group_style else ""))
+                        f"Cuerpos, ropa y físicas instalados: «{self.recipe.styles[style]['label']}».")
                 self.root.after(0, lambda: messagebox.showinfo(
                     "Listo",
                     done_msg,
@@ -3419,14 +3414,6 @@ class LauncherApp:
             lines.append(f"Cuerpos: tienes {n_bodies} de {len(self.recipe.files)} mallas del server.")
             lines.append("  → Pulsa ACTUALIZAR CUERPOS en la lista de mods.")
             lines.append("")
-        elif body_state == "ok":
-            styles, group = self.recipe.styles, self.recipe.group_style
-            mine = bodies.installed_style(self.game_info.data_dir)
-            if mine != group:
-                lines.append(f"Cuerpos: llevas «{styles.get(mine, {}).get('label', mine)}» y tu "
-                             f"grupo usa «{styles[group]['label']}».")
-                lines.append("  → No es un fallo, pero verás a la gente con otro cuerpo.")
-                lines.append("")
 
         bad_assets = list(vr.missing) + [a for a, _ in vr.corrupted]
         by_mod: dict[int, int] = {}

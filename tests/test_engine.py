@@ -224,6 +224,14 @@ def test_verify_real():
     bodies = set(recipe["files"]) | {
         a.data_path.lower() for s in full.optional_sources()
         for a in full.assets_for_source(s.nexus_mod_id, s.nexus_file_id)}
+    # Igual que el launcher: lo que sustituyen las capas puestas (TNG, OBody) tampoco
+    from skyrim_pack_launcher.core import men, obody
+    mr = men.MenRecipe.load(DATA / "SkyrimT-Men.json")
+    orc = obody.ObodyRecipe.load(DATA / "SkyrimT-OBody.json")
+    if men.state(mr, REAL_DATA) != "no":
+        bodies |= mr.paths()
+    if obody.state(orc, REAL_DATA) != "no":
+        bodies |= orc.paths()
     m = full.core()
     m.assets = [a for a in m.assets if a.data_path.lower() not in bodies]
     t0 = time.time()
