@@ -43,17 +43,17 @@ Descarga el `.exe` desde el boton de arriba. No necesitas instalar Python, WinRA
 
 El launcher encuentra automaticamente tu instalacion de Skyrim Special Edition via Steam y comprueba que todo esta en orden.
 
-### 3. Descarga los mods
+### 3. Instala todo con un boton
 
-En la pestaña **MODS GRAFICOS**, pulsa **DESCARGAR E INSTALAR**. El launcher abre Nexus Mods, gestiona las descargas y le da a "Slow Download" automaticamente. Solo necesitas tener sesion iniciada en Nexus.
+En la pestaña **INICIO** pulsa **INSTALAR TODO** (o **COMPLETAR INSTALACION** si ya tienes algo). El launcher instala Together, los mods graficos y los cuerpos, en ese orden, y te dice en que paso va. Antes de pedir nada mira lo que ya tienes instalado y descargado: solo abre Nexus Mods para lo que falte. Solo necesitas tener sesion iniciada en Nexus.
 
-### 4. Instala el pack
+### 4. Elige tus cuerpos
 
-Una vez descargados los 65 archivos, el launcher extrae las 7579 texturas, verifica cada hash SHA-256 y las coloca en tu carpeta Data con backup de los originales.
+En la pestaña **CUERPOS** marca lo que quieras (mujeres o hombres sin ropa interior, cuerpos distintos por NPC) y pulsa **APLICAR CAMBIOS**. Para desmarcar, igual.
 
 ### 5. Pulsa JUGAR
 
-En la pestaña **INICIO**, pulsa **JUGAR** para abrir Skyrim Together directamente.
+En **INICIO** cada linea lleva una marca verde cuando esta bien. Pulsa **JUGAR** para abrir Skyrim Together directamente. Si te pierdes, la pestaña **GUIA** explica el launcher entero.
 
 ---
 
@@ -64,10 +64,12 @@ En la pestaña **INICIO**, pulsa **JUGAR** para abrir Skyrim Together directamen
 | ▶️ **JUGAR** | Abre Skyrim Together directamente, sin escribir nada. |
 | 📦 **63 mods graficos** | Pack visual v23 con 7579 texturas en alta definicion. Solo archivos .dds, .nif y .tri. |
 | 🔽 **Descarga automatica** | Descarga los 65 archivos de Nexus Mods automaticamente con tu sesion. |
+| 🖱️ **Un boton** | INSTALAR TODO instala Together, graficos y cuerpos, sin volver a descargar lo que ya tienes. |
+| 📖 **Guia** | Pestaña GUIA con la ayuda de todo el launcher. |
 | ✅ **Verificacion** | Comprueba los 7579 hashes SHA-256 tras instalar. |
 | 🔧 **Reparar** | Detecta archivos dañados o faltantes y los repara. |
 | ↩️ **Revertir** | Restaura los archivos originales desde el backup. |
-| 🧍 **Mismos cuerpos para todos** | Cuerpos, ropa y fisicas iguales en todos los jugadores, con estilo normal, variado o muy variado. |
+| 🧍 **Mismos cuerpos para todos** | Cuerpos, ropa y fisicas iguales en todos los jugadores, con el estilo «Muy variado» para todos. |
 | 🧔 **Cuerpos de hombre** | Opcional: cuerpos de hombre detallados (The New Gentleman). |
 | 🎭 **Cuerpos distintos por NPC** | Opcional: RaceMenu + OBody NG + SkyUI; cada NPC adulto lleva siempre el mismo cuerpo, igual para todos. |
 | 🔄 **Auto-update** | Se actualiza solo cuando hay una version nueva en GitHub. |
