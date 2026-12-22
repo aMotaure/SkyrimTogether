@@ -99,6 +99,25 @@ class Obody(Base):
         ini = next(t for r, t in recipe.texts.items() if r.lower().endswith("skee64.ini"))
         self.assertIn("bEnableBodyGen=0", ini)
         self.assertFalse(any(f["path"].lower().endswith(".pdb") for f in recipe.files))
+        # Sin el schema OBody no lee el reparto (fallo de la 1.8.0)
+        schema = next(t for r, t in recipe.texts.items()
+                      if r.lower() == r"skse\plugins\obody_presetdistributionconfig_schema.json")
+        self.assertIn("\"title\": \"OBodyConfigModel\"", schema)
+
+    def test_receta_nueva_aprovecha_lo_preparado_sin_descargar(self) -> None:
+        obody.install(self.recipe, self.data)
+        extra = r"SKSE\Plugins\Nuevo.json"
+        new = obody.ObodyRecipe(self.recipe.sources, self.recipe.files,
+                                {**self.recipe.texts, extra: "{}"}, self.recipe.plugins, [], "rev2")
+        self.assertEqual(obody.state(new, self.data), "parcial")
+        self.assertFalse(obody.has_cache(new))
+        self.assertTrue(obody.upgrade_cache(new))
+        self.assertFalse((self.tmp / "obody" / "rev").exists())
+        obody.install(new, self.data)
+        self.assertEqual(obody.state(new, self.data), "ok")
+        self.assertEqual({k.lower(): v for k, v in self.read().items()}[extra.lower()], b"{}")
+        self.assertEqual(obody.remove(new, self.data), [])
+        self.assertEqual(self.read(), self.before)
 
     def test_receta_que_no_bloquea_ninos_no_carga(self) -> None:
         raw = json.loads(REAL.read_text("utf-8"))

@@ -798,7 +798,7 @@ class LauncherApp:
         self.canvas.itemconfig(self._progress_win, width=max(100, w - 180), height=PROGRESS_H)
 
         if hasattr(self, "_music_win"):
-            self.canvas.coords(self._music_win, w, h)
+            self.canvas.coords(self._music_win, w - 8, h - 8)
             self.canvas.itemconfig(self._music_win, width=180)
 
         offsets = [100, 68, 36]
@@ -998,10 +998,10 @@ class LauncherApp:
                 style += " · cambio pendiente"
             row("bodies", "✔" if base_ok else "!", style)
             clothes_ok = s.nude == choice.nude and s.men == ("ok" if choice.men else "no")
-            women = "sin" if s.nude else "con"
-            men_text = {"ok": "sin", "no": "con", "parcial": "incompleto"}[s.men]
+            women = "desnudas" if s.nude else "con ropa interior"
+            men_text = {"ok": "desnudos", "no": "con ropa interior", "parcial": "a medias"}[s.men]
             row("clothes", "✔" if clothes_ok else "!",
-                f"Mujeres: {women}  ·  Hombres: {men_text}")
+                f"Mujeres {women} · Hombres {men_text}")
             ob_ok = s.obody == ("ok" if choice.obody else "no")
             row("obody", ("✔" if choice.obody else "○") if ob_ok else "!",
                 {"ok": "Activo", "no": "Desactivado", "parcial": "Incompleto"}[s.obody]
@@ -1508,8 +1508,7 @@ class LauncherApp:
              "ACTUALIZAR AHORA. Deja que el launcher se reinicie. Al volver a INICIO verás "
              "qué sigue instalado aunque hayas vaciado Descargas."),
             ("5. Cuerpos, ropa y físicas",
-             "El estilo es personal. Normal, Variado y Muy variado solo cambian cómo ves tú "
-             "a los NPC. CBPC añade las físicas.\n"
+             "Todos usamos el mismo estilo de cuerpos: «Muy variado». CBPC añade las físicas.\n"
              "La primera casilla quita la ropa interior a las mujeres adultas. La segunda "
              "hace lo mismo con los hombres adultos mediante TNG. La tercera usa RaceMenu "
              "y OBody para dar cuerpos distintos a los NPC adultos. Los niños nunca cambian.\n"
@@ -1563,19 +1562,15 @@ class LauncherApp:
         box = tk.Frame(page, bg=PAL["bg"], padx=10, pady=8,
                        highlightbackground=PAL["border"], highlightthickness=1)
         box.pack(fill="x")
-        tk.Label(box, text="Solo cambia cómo ves tú a los NPC", font=(F_UI, 10),
-                 fg=PAL["primary"], bg=PAL["bg"]).pack(anchor="w")
-        row = tk.Frame(box, bg=PAL["bg"])
-        row.pack(fill="x", pady=(3, 7))
+        tk.Label(box, text=f"Estilo de cuerpos: «{self._style_name(self.recipe.group_style)}», "
+                 "el mismo para todos.", font=(F_UI, 10),
+                 fg=PAL["primary"], bg=PAL["bg"]).pack(anchor="w", pady=(0, 6))
         self.var_style = tk.StringVar(value=self._load_style_pref())
         self.var_nude, self.var_men, self.var_obody = (tk.BooleanVar() for _ in range(3))
         common = dict(font=(F_UI, 10), fg=PAL["text"], bg=PAL["bg"],
                       selectcolor=PAL["panel"], activeforeground=PAL["primary"],
                       activebackground=PAL["bg"], bd=0, highlightthickness=0,
                       cursor="hand2", command=self._stage_bodies)
-        for key in self.recipe.styles:
-            tk.Radiobutton(row, text=self._style_name(key), variable=self.var_style,
-                           value=key, **common).pack(side="left", padx=(0, 10))
         for var, name in ((self.var_nude, "Mujeres sin ropa interior"),
                           (self.var_men, "Hombres sin ropa interior (TNG)"),
                           (self.var_obody, "Cuerpos distintos en cada NPC (RaceMenu + OBody)")):
@@ -1658,7 +1653,7 @@ class LauncherApp:
             if s.state == "ok" and self._load_nude_pref() not in (None, s.nude):
                 self._save_body_prefs(nude=s.nude)
             if hasattr(self, "var_style"):
-                self.var_style.set(s.style if s.style in self.recipe.styles else self._load_style_pref())
+                self.var_style.set(self._load_style_pref())
                 self.var_men.set(s.men != "no")
                 self.var_obody.set(s.obody != "no")
         color = PAL["warning"]
@@ -1699,10 +1694,8 @@ class LauncherApp:
             json.dumps({**self._body_prefs(), **changes}), encoding="utf-8")
 
     def _load_style_pref(self) -> str:
-        """Estilo elegido; si no ha elegido ninguno, el recomendado."""
-        style = self._body_prefs().get("style")
-        known = isinstance(style, str) and style in self.recipe.styles
-        return style if known else self.recipe.group_style
+        """Desde la 2.0 hay un solo estilo para todos: el de la receta (Muy variado)."""
+        return self.recipe.group_style
 
     def _cmd_nude(self) -> None:
         """Pone o quita la ropa interior de las mujeres adultas. Solo se ve en este PC."""
@@ -1733,7 +1726,7 @@ class LauncherApp:
             if messagebox.askyesno(
                 "Generar los cuerpos",
                 "Para aplicarlo hay que generar los cuerpos una vez en tu PC (unos minutos), "
-                f"con el estilo elegido: «{label}». Después el cambio será inmediato.\n\n"
+                f"con el estilo «{label}». Después el cambio será inmediato.\n\n"
                 "¿Lo hago ahora?",
                 parent=self.root,
             ):
@@ -1936,7 +1929,7 @@ class LauncherApp:
                              "después de jugar, la partida puede conservar restos del mod.\n\n"
                              "¿Activar RaceMenu y OBody para los NPC adultos?"):
                 raise CancelledError()
-            archives = None if obody.has_cache(self.obody) else self._layer_archives(self.obody.sources)
+            archives = None if obody.upgrade_cache(self.obody) else self._layer_archives(self.obody.sources)
             self._do_obody(True, archives)
         if self._body_changes(self._body_status(), choice):
             raise RuntimeError("Quedan cambios sin aplicar. Revisa la pestaña CUERPOS.")
@@ -2386,11 +2379,11 @@ class LauncherApp:
     def _build_music_controls(self) -> None:
         mf = tk.Frame(self.canvas, bg=PAL["bg"])
         self._music_win = self.canvas.create_window(
-            1280, 720, anchor="se", window=mf, width=180, height=28
+            1272, 712, anchor="se", window=mf, width=180, height=40
         )
 
         self.btn_mute = tk.Label(
-            mf, text="\u2715" if self._music_muted else "\u266B", font=(F_UI, 11),
+            mf, text="\u2715" if self._music_muted else "\u266B", font=(F_UI, 14),
             fg=PAL["muted"] if self._music_muted else PAL["primary"],
             bg=PAL["bg"], cursor="hand2",
         )
@@ -2399,7 +2392,7 @@ class LauncherApp:
 
         self.vol_scale = tk.Scale(
             mf, from_=0, to=100, orient="horizontal",
-            showvalue=False, sliderlength=12, width=10, length=110,
+            showvalue=False, sliderlength=18, width=14, length=120,
             bg=PAL["bg"], fg=PAL["primary"],
             troughcolor=PAL["border"], highlightthickness=0,
             activebackground=PAL["primary"], bd=0,

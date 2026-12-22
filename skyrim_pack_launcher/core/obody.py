@@ -208,9 +208,40 @@ def backup_saves(game_dir: Path) -> Path | None:
 
 # -- Poner y quitar --
 
+def upgrade_cache(recipe: ObodyRecipe) -> bool:
+    """Receta nueva con los mismos archivos de Nexus y otros textos: rehace lo
+    preparado desde lo de la version anterior, sin volver a descargar."""
+    if has_cache(recipe):
+        return True
+    if not CACHE_DIR.is_dir():
+        return False
+    for old in CACHE_DIR.iterdir():
+        root = old / "files"
+        if old == recipe.cache() or not root.is_dir():
+            continue
+        try:
+            same = all((root / f["path"]).stat().st_size == f["size"] for f in recipe.files)
+        except OSError:
+            same = False
+        if not same:
+            continue
+        new = CACHE_DIR / "nuevo"
+        shutil.rmtree(new, ignore_errors=True)
+        shutil.copytree(old, new)
+        for rel, text in recipe.texts.items():
+            dst = new / "files" / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(text.encode("utf-8"))
+        os.replace(new, recipe.cache())
+        shutil.rmtree(old, ignore_errors=True)
+        log.info(f"OBODY: preparado de nuevo desde {old.name}, sin descargar")
+        return has_cache(recipe)
+    return False
+
+
 def install(recipe: ObodyRecipe, data_dir: Path, progress: Progress = lambda c, t, m: None) -> None:
     """Pone la capa. Los plugins se activan lo ultimo, con todo ya en su sitio."""
-    if not has_cache(recipe):
+    if not upgrade_cache(recipe):
         raise ObodyError("Hay que volver a preparar los archivos.")
     men._check_closed()
     game_dir = data_dir.parent
