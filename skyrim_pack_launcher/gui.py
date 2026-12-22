@@ -1750,6 +1750,17 @@ class LauncherApp:
     men: men.MenRecipe | None = None
     _MEN_NEEDS = "textures\\actors\\character\\male\\malehead.dds"   # la cara, del pack
 
+    def _body_manifest(self, choice: BodyChoice | None = None) -> PackManifest:
+        """Cuerpos, ropa y físicas; con TNG, también la piel de la que depende."""
+        sources = list(self.full_manifest.optional_sources())
+        if choice and choice.men:
+            face = next((a for a in self.full_manifest.assets
+                         if a.data_path.lower() == self._MEN_NEEDS), None)
+            src = face and self.full_manifest.source_for(*face.source_key)
+            if src and src not in sources:
+                sources.append(src)
+        return self.full_manifest.subset(sources)
+
     def _men_state(self) -> str:
         if not self.men or not self.game_info:
             return "no"
@@ -1760,7 +1771,7 @@ class LauncherApp:
         if not self._is_together_ready():
             return "Together (pestaña TOGETHER)"
         if self._bodies_state()[0] != "ok":
-            return "los cuerpos, con el botón de este mismo recuadro"
+            return "los cuerpos (APLICAR CAMBIOS en CUERPOS)"
         face = next((a for a in self.manifest.assets
                      if a.data_path.lower() == self._MEN_NEEDS), None)
         try:
@@ -1768,7 +1779,7 @@ class LauncherApp:
                 self.game_info.data_dir / self._MEN_NEEDS).stat().st_size == face.size_bytes
         except OSError:
             ok = False
-        return None if ok else "el mod «Tempered Skins for Males» de la lista"
+        return None if ok else "el mod «Tempered Skins for Males» (pestaña MODS GRÁFICOS)"
 
     def _men_progress(self, c: int, t: int, text: str) -> None:
         self._set_progress(c, t, text, phase="Hombres sin ropa interior", count=f"{c}%")
@@ -1884,7 +1895,7 @@ class LauncherApp:
         self._toast("✔ Cambios aplicados. Los verás al abrir el juego.")
 
     def _install_body_base(self, choice: BodyChoice, reinstall: bool = False) -> None:
-        optional = self.full_manifest.subset(self.full_manifest.optional_sources())
+        optional = self._body_manifest(choice)
         pending = self._pending_selection(optional, choice=choice)
         if not pending.sources and not reinstall:
             return
@@ -2665,7 +2676,7 @@ class LauncherApp:
         if selection and self._pending_selection(selection).sources:
             steps.append(("Instalando mods gráficos",
                           lambda: self._install_graphics(selection, automatic=True)))
-        optional = self.full_manifest.subset(self.full_manifest.optional_sources())
+        optional = self._body_manifest(choice)
         if self._pending_selection(optional, choice=choice).sources:
             steps.append(("Instalando cuerpos, ropa y físicas", lambda: self._install_body_base(choice)))
         status = self._body_status()
@@ -2704,7 +2715,7 @@ class LauncherApp:
                 "Componentes faltantes",
                 "Instala estos componentes antes de jugar:\n\n"
                 + "\n".join(f"  - {n}" for n in missing)
-                + "\n\nVe a la pestana TOGETHER para instalarlos.",
+                + "\n\nVe a la pestaña TOGETHER para instalarlos.",
             )
             self._show_page("together")
             return
@@ -2714,8 +2725,8 @@ class LauncherApp:
         if not exe:
             messagebox.showinfo(
                 "Together no encontrado",
-                "No se encontro SkyrimTogether.exe.\n\n"
-                "Ve a la pestana TOGETHER para instalarlo.",
+                "No se encontró SkyrimTogether.exe.\n\n"
+                "Ve a la pestaña TOGETHER para instalarlo.",
             )
             self._show_page("together")
             return
@@ -2961,7 +2972,7 @@ class LauncherApp:
                 pack_dir = str(self._pack_dir)
                 def _show_partial_error():
                     messagebox.showwarning(
-                        "Instalacion parcial",
+                        "Instalación parcial",
                         f"Instalado con {len(errors)} errores:\n{summary}\n\n"
                         f"Los archivos del pack deben estar en:\n{pack_dir}\n\n"
                         "Puedes buscarlos con el boton 'Abrir carpeta mods'\n"
@@ -2983,7 +2994,7 @@ class LauncherApp:
             log.exception("INSTALL: error")
             msg = f"{type(e).__name__}: {e}"
             self.root.after(0, lambda: messagebox.showerror(
-                "Error de instalacion", msg, parent=self.root,
+                "Error de instalación", msg, parent=self.root,
             ))
         finally:
             for tmp in (staging, work):
@@ -3193,7 +3204,7 @@ class LauncherApp:
             return
         journal = Journal.load(self.game_info.game_dir)
         if not journal:
-            messagebox.showinfo("Revertir", "No hay instalacion registrada.")
+            messagebox.showinfo("Revertir", "No hay instalación registrada.")
             return
         ok = messagebox.askyesno(
             "Confirmar",
@@ -3565,7 +3576,7 @@ class LauncherApp:
             if errors:
                 err_msg = "\n".join(f"  · {e}" for e in errors)
                 self.root.after(0, lambda: messagebox.showwarning(
-                    "Instalacion parcial",
+                    "Instalación parcial",
                     f"Instalado: {', '.join(installed)}\n\n"
                     f"Errores:\n{err_msg}",
                     parent=self.root,

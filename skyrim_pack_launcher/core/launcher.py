@@ -4,6 +4,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from .self_update import popen_clean
+
 TOGETHER_GUIDE = "https://wiki.tiltedphoques.com/tilted-online/guides/getting-started"
 
 
@@ -33,9 +35,11 @@ def launch_together(exe_path: Path) -> bool:
     if not ok:
         raise FileNotFoundError(msg)
     try:
-        subprocess.Popen(
+        # Sin las DLL del _MEI: si Together las carga, el launcher no puede
+        # borrar su carpeta temporal al cerrarse ("Failed to remove ...").
+        popen_clean(
             [str(exe_path)],
-            cwd=str(exe_path.parent),
+            exe_path.parent,
             creationflags=subprocess.DETACHED_PROCESS,
         )
         return True

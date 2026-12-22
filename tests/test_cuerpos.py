@@ -375,8 +375,9 @@ class Ventana(Base):
             self.app._BODIES_PREFS.write_text(text, encoding="utf-8")
             self.assertEqual(self.app._load_style_pref(), "variado")
             self.assertIsNone(self.app._load_nude_pref())
+        # Desde la 2.0 el estilo es el mismo para todos: lo guardado no lo cambia
         self.app._save_body_prefs(style="normal", nude=True)
-        self.assertEqual((self.app._load_style_pref(), self.app._load_nude_pref()), ("normal", True))
+        self.assertEqual((self.app._load_style_pref(), self.app._load_nude_pref()), ("variado", True))
 
     def test_reparar_no_mezcla_un_cuerpo_del_pack_base(self) -> None:
         base = [Asset(1, 1, "x", F0, 9, "a"), Asset(1, 1, "y", "textures\\a.dds", 9, "b")]
