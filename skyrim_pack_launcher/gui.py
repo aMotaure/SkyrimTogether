@@ -11,12 +11,13 @@ import threading
 import time
 import tkinter as tk
 import urllib.request
-from dataclasses import replace
+from concurrent.futures import Future
+from dataclasses import dataclass, replace
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from typing import Callable
 
-LAUNCHER_VERSION = "1.8.2"
+LAUNCHER_VERSION = "2.0.0"
 GITHUB_REPO = "aMotaure/SkyrimTogether"
 
 _LOG_DIR = Path.home() / ".skyrim_together_launcher"
@@ -32,6 +33,7 @@ log = logging.getLogger("launcher")
 from PIL import Image, ImageTk, ImageDraw
 
 from .core.config import load_pack, PackManifest
+from .core.pending import pending_sources
 from .core.detector import detect_skyrim, GameInfo
 from .core.extractor import extract_all
 from .core.hasher import sha256_file
@@ -106,16 +108,9 @@ TOGETHER_COMPONENTS = [
         "check_file": "versionlib",
         "check_in": "data_skse",
     },
-    {
-        "name": "CBP Physics (fisica de cuerpos)",
-        "desc": "Opcional · Añade fisica realista a cuerpos y pelo",
-        "url": "https://www.nexusmods.com/skyrimspecialedition/mods/21224",
-        "check_file": "cbp",
-        "check_in": "data_skse",
-        "optional": True,
-        "local_install": True,
-    },
 ]
+
+CBPC = {"name": "Físicas CBPC", "optional": True, "local_install": True}
 
 
 # -- Utilidades de recursos --
@@ -145,8 +140,27 @@ def _load_png(name: str, size: tuple[int, int] | None = None) -> Image.Image:
 
 
 # =============================================================
-# LauncherApp — 2 pantallas: INICIO y PACK
+# LauncherApp
 # =============================================================
+
+@dataclass(frozen=True)
+class BodyChoice:
+    style: str
+    nude: bool
+    men: bool
+    obody: bool
+
+
+@dataclass(frozen=True)
+class BodyStatus:
+    state: str
+    style: str | None
+    physics: bool
+    nude: bool
+    men: str
+    obody: str
+    missing_files: bool = False
+
 
 class LauncherApp:
 
@@ -184,7 +198,8 @@ class LauncherApp:
         self._pack_dir = self._find_pack_dir()
         self.together_zip: Path | None = None
         self._cancelled = False
-        self._installing = False
+        self._step_label = ""
+        self._download_queue: NexusDownloadQueue | None = None
         self._job: str | None = None       # tarea en marcha que toca archivos
         self._prog: dict | None = None     # lo que enseña la barra de abajo
         self._toast_until = 0.0
@@ -197,8 +212,6 @@ class LauncherApp:
         self._load_manifest()
         self._auto_detect()
         self._detect_pack()
-        self._install_cbpc_configs()
-
         # Limpiar residuos de actualizaciones anteriores
         self._cleanup_update_files()
         if self.game_info:
@@ -260,23 +273,22 @@ class LauncherApp:
         ).pack(pady=(24, 4))
 
         tk.Label(
-            win, text="Skyrim Together · Launcher automatico",
+            win, text="Skyrim Together · Primeros pasos",
             font=(F_UI, 11), fg=PAL["muted"], bg=PAL["panel"],
         ).pack(pady=(0, 16))
 
         steps = [
-            ("1", "Instalar Together",
-             "Ve a la pestana TOGETHER y pulsa un boton.\n"
-             "El launcher descarga e instala SKSE, Address\n"
-             "Library y Together But Better automaticamente."),
-            ("2", "Descargar mods graficos",
-             "Ve a MODS GRAFICOS, selecciona los que quieras\n"
-             "y pulsa DESCARGAR. El launcher abre Nexus\n"
-             "y descarga cada mod por ti. Luego pulsa INSTALAR."),
-            ("3", "Jugar",
-             "Cuando todo este instalado, pulsa JUGAR\n"
-             "en la pantalla de inicio. El launcher abre\n"
-             "Together y te conecta al servidor."),
+            ("1", "Comprueba Skyrim y Together",
+             "Si falta Skyrim, pulsa Buscar Skyrim en INICIO.\n"
+             "En TOGETHER puedes ver qué componentes tienes."),
+            ("2", "Instala lo que falte",
+             "En INICIO pulsa INSTALAR TODO. Si Together ya está\n"
+             "listo, pulsa COMPLETAR INSTALACIÓN para añadir\n"
+             "los gráficos y las opciones de CUERPOS."),
+            ("3", "Pulsa JUGAR",
+             "Puedes jugar en cuanto Together esté listo.\n"
+             "En GUÍA encontrarás ayuda para descargar de Nexus,\n"
+             "cambiar el aspecto de los NPC y reparar archivos."),
         ]
 
         for num, title, desc in steps:
@@ -304,7 +316,7 @@ class LauncherApp:
             ).pack(anchor="w")
 
         tk.Label(
-            win, text="Puedes jugar sin los mods graficos · son opcionales",
+            win, text="Puedes jugar sin los mods gráficos · son opcionales",
             font=(F_UI, 9), fg=PAL["muted"], bg=PAL["panel"],
         ).pack(pady=(12, 4))
 
@@ -416,19 +428,23 @@ class LauncherApp:
         }
         return ("parcial" if size in known else "no"), n
 
-    def _verify_manifest(self) -> PackManifest:
-        base = self._keep_bodies(self.manifest)
+    def _layer_paths(self) -> frozenset[str]:
         layer: frozenset[str] = frozenset()
         if self._men_state() != "no":
             layer |= self.men.paths()
         if self._obody_state() != "no":
             layer |= self.obody.paths()
+        return layer
+
+    def _verify_manifest(self) -> PackManifest:
+        base = self._keep_bodies(self.manifest)
+        layer = self._layer_paths()
         if not layer:
             return base
         assets = [a for a in base.assets if a.data_path.lower() not in layer]
         return replace(base, assets=assets, asset_count=len(assets))
 
-    def _keep_bodies(self, base: PackManifest) -> PackManifest:
+    def _keep_bodies(self, base: PackManifest, *, quick: bool = False) -> PackManifest:
         """Quita del pack base las rutas que los cuerpos instalados han sustituido."""
         full = self.full_manifest
         if not full or not self.game_info or self._bodies_state()[0] == "no":
@@ -448,10 +464,17 @@ class LauncherApp:
             opts = optional_paths.get(path, set())
             if not opts:
                 continue
+            if quick:
+                # Las texturas compartidas se comprueban con la receta de cuerpos.
+                skip.add(id(a))
+                continue
             target = data / a.data_path
             if not target.is_file():
                 continue
-            size = target.stat().st_size
+            try:
+                size = target.stat().st_size
+            except OSError:
+                continue
             if size != a.size_bytes:
                 skip.add(id(a))
             elif any(sz == size for sz, _ in opts) and \
@@ -462,15 +485,6 @@ class LauncherApp:
             return base
         assets = [a for a in base.assets if id(a) not in skip]
         return replace(base, assets=assets, asset_count=len(assets))
-
-    def _detect_pack_installed(self) -> bool:
-        """Detecta si el pack ya esta instalado verificando assets en Data/."""
-        if not self.manifest or not self.game_info:
-            return False
-        data = self.game_info.data_dir
-        sample = self.manifest.assets[::max(1, len(self.manifest.assets) // 20)]
-        found = sum(1 for a in sample if (data / a.data_path).is_file())
-        return found >= len(sample) * 0.7
 
     # ---------------------------------------------------------
     # Carga de imagenes
@@ -598,8 +612,8 @@ class LauncherApp:
     def _animate_bg(self) -> None:
         if not self._video_cap:
             return
-        w = self.root.winfo_width()
-        h = self.root.winfo_height()
+        w = self.canvas.winfo_width()
+        h = self.canvas.winfo_height()
         if w < 400 or h < 300:
             self.root.after(int(1000 / self._video_fps), self._animate_bg)
             return
@@ -701,17 +715,19 @@ class LauncherApp:
         tabs = [
             ("inicio", "INICIO"),
             ("together", "TOGETHER"),
-            ("pack", "MODS GRAFICOS"),
+            ("pack", "MODS GRÁFICOS"),
+            ("bodies", "CUERPOS"),
+            ("guide", "GUÍA"),
         ]
         for page_id, label in tabs:
             col = tk.Frame(self.tab_bar, bg=PAL["bg"])
-            col.pack(side="left", fill="y")
+            col.pack(side="left", fill="both", expand=True)
 
             lbl = tk.Label(
-                col, text=f"  {label}  ",
+                col, text=label,
                 font=(F_UI, 9, "bold"),
                 fg=PAL["muted"], bg=PAL["bg"],
-                cursor="hand2", padx=8, pady=8,
+                cursor="hand2", padx=3, pady=8,
             )
             lbl.pack(side="top")
 
@@ -728,12 +744,16 @@ class LauncherApp:
 
         # Contenedor de paginas
         self.pages_box = tk.Frame(self.panel, bg=PAL["panel"])
-        self.pages_box.pack(fill="both", expand=True, padx=24, pady=(12, 20))
+        self.pages_box.pack(fill="both", expand=True, padx=18, pady=(10, 12))
 
         self._pages: dict[str, tk.Frame] = {}
         self._build_page_inicio()
         self._build_page_together()
         self._build_page_pack()
+        self._build_page_bodies()
+        self._build_page_guide()
+        self._build_status_display()
+        self.root.after(0, self._refresh_pack_state)
         self._show_page("inicio")
 
         # Barra de progreso (abajo del todo)
@@ -742,11 +762,11 @@ class LauncherApp:
         # Controles de musica (esquina inferior derecha)
         self._build_music_controls()
 
-        self.root.bind("<Configure>", self._on_resize)
+        self.canvas.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, _evt: tk.Event = None) -> None:
-        w = self.root.winfo_width()
-        h = self.root.winfo_height()
+        w = self.canvas.winfo_width()
+        h = self.canvas.winfo_height()
         if hasattr(self, "_last_size") and self._last_size == (w, h):
             return
         self._last_size = (w, h)
@@ -765,8 +785,8 @@ class LauncherApp:
             self.canvas.itemconfig(self._bg_id, image=self._bg_photo)
         self._grad_cache_size = (0, 0)
 
-        pw = max(420, min(580, int(w * 0.42)))
-        ph = h - 122 - PROGRESS_H
+        pw = max(500, min(610, int(w * 0.45)))
+        ph = h - 146 - PROGRESS_H
         self.canvas.itemconfig(self._panel_win, width=pw, height=ph)
 
         if self._marco_hero_pil and self._marco_id:
@@ -778,7 +798,7 @@ class LauncherApp:
         self.canvas.itemconfig(self._progress_win, width=max(100, w - 180), height=PROGRESS_H)
 
         if hasattr(self, "_music_win"):
-            self.canvas.coords(self._music_win, w, h)
+            self.canvas.coords(self._music_win, w - 8, h - 8)
             self.canvas.itemconfig(self._music_win, width=180)
 
         offsets = [100, 68, 36]
@@ -881,207 +901,134 @@ class LauncherApp:
                 line.configure(bg=PAL["bg"])
 
     # =========================================================
-    #  PAGINA INICIO — simple, automatica, un boton
+    #  INICIO — estado y acciones principales
     # =========================================================
 
     def _build_page_inicio(self) -> None:
         page = tk.Frame(self.pages_box, bg=PAL["panel"])
         self._pages["inicio"] = page
-
-        # Titulo
-        tk.Label(
-            page, text="Entra a Skyrim\nTogether",
-            font=(F_TITLE, 26, "bold"), fg=PAL["text"],
-            bg=PAL["panel"], justify="left",
-        ).pack(anchor="w")
-
-        tk.Label(
-            page, text="Together + mods gráficos · Todo incluido",
-            font=(F_UI, 11), fg=PAL["muted"], bg=PAL["panel"],
-        ).pack(anchor="w", pady=(4, 6))
-
-        # Separador
-        if "separador" in self._images:
-            tk.Label(
-                page, image=self._images["separador"], bg=PAL["panel"]
-            ).pack(anchor="center", pady=4)
-
-        # Estado del juego (auto-detectado)
-        self.status_frame = tk.Frame(page, bg=PAL["panel"])
-        self.status_frame.pack(anchor="w", fill="x", pady=(6, 0))
-        self._build_status_display()
-
-        # Espacio flexible
-        tk.Frame(page, bg=PAL["panel"]).pack(fill="both", expand=True)
-
-        # Fase de instalación (oculta hasta que se inicia)
-        self.install_phase_frame = tk.Frame(page, bg=PAL["panel"])
-        self.install_phase_frame.pack(fill="x", pady=(4, 0))
-
-        # Boton JUGAR (unico boton principal)
-        btn_box = tk.Frame(page, bg=PAL["panel"])
-        btn_box.pack(anchor="center", pady=(8, 0))
+        self.lbl_headline = tk.Label(page, text="Comprobando tu instalación…",
+                                     font=(F_TITLE, 14, "bold"), fg=PAL["primary"], bg=PAL["panel"])
+        self.lbl_headline.pack(pady=(2, 9))
+        self._status_rows = {}
+        for key, name in (("skyrim", "Skyrim"), ("together", "Together But Better"),
+                          ("pack", "Mods gráficos"), ("bodies", "Cuerpos y físicas"),
+                          ("clothes", "Ropa interior"), ("obody", "RaceMenu + OBody")):
+            row = tk.Frame(page, bg=PAL["bg"], padx=8, pady=3)
+            row.pack(fill="x", pady=1)
+            icon = tk.Label(row, font=(F_UI, 11, "bold"), width=2, bg=PAL["bg"])
+            icon.pack(side="left")
+            tk.Label(row, text=name, font=(F_UI, 10), fg=PAL["text"],
+                     bg=PAL["bg"]).pack(side="left", padx=3)
+            value = tk.Label(row, font=(F_UI, 9, "bold"), bg=PAL["bg"])
+            value.pack(side="right")
+            self._status_rows[key] = icon, value
 
         self.btn_jugar = tk.Button(
-            btn_box, text="   JUGAR   ",
-            font=(F_TITLE, 18, "bold"),
-            fg=PAL["accent"], bg=PAL["panel"],
-            activeforeground=PAL["warning"],
-            activebackground=PAL["bg"],
-            bd=0, cursor="hand2",
-            command=self._cmd_play,
-        )
+            page, text="JUGAR", font=(F_TITLE, 17, "bold"), fg=PAL["accent"],
+            bg=PAL["panel"], activeforeground=PAL["warning"], activebackground=PAL["bg"],
+            bd=0, cursor="hand2", command=self._cmd_play)
         if "marco-accion" in self._images:
-            self.btn_jugar.configure(
-                image=self._images["marco-accion"], compound="center"
-            )
-        self.btn_jugar.pack(side="left")
-        self._update_play_button()
+            self.btn_jugar.configure(image=self._images["marco-accion"], compound="center")
+        self.btn_jugar.pack(pady=(9, 2))
+        self.btn_complete = tk.Button(
+            page, text="COMPLETAR INSTALACIÓN", font=(F_UI, 10, "bold"),
+            fg=PAL["bg"], bg=PAL["primary"], activebackground=PAL["success"],
+            bd=0, cursor="hand2", padx=15, pady=5, command=self._cmd_install_all)
+        self.home_links = tk.Frame(page, bg=PAL["panel"])
+        self.home_links.pack(pady=(6, 0))
+        for name, command in (("Comprobar instalación", self._cmd_verify),
+                              ("Ver detalles", self._show_details)):
+            tk.Button(self.home_links, text=name, command=command, font=(F_UI, 9, "underline"),
+                      bg=PAL["panel"], fg=PAL["primary"], activebackground=PAL["panel"],
+                      activeforeground=PAL["text"], bd=0, cursor="hand2").pack(side="left", padx=6)
+        self.btn_find_game = tk.Button(
+            self.home_links, text="Buscar Skyrim", command=self._cmd_select_game, bd=0,
+            font=(F_UI, 9, "underline"), bg=PAL["panel"], fg=PAL["warning"], cursor="hand2")
 
-        # Boton buscar (solo si no se detecto)
-        if not self.game_info:
-            tk.Button(
-                btn_box, text="Buscar Skyrim...",
-                font=(F_UI, 9), fg=PAL["primary"], bg=PAL["panel"],
-                bd=0, cursor="hand2",
-                command=self._cmd_select_game,
-            ).pack(side="left", padx=(16, 0))
-
+    def _has_but_better(self) -> bool:
+        return bool(self.game_info and
+                    (self.game_info.data_dir / but_better.FOLDER / but_better.EXE).is_file())
 
     def _build_status_display(self) -> None:
-        for w in self.status_frame.winfo_children():
-            w.destroy()
-
-        # Skyrim
-        if self.game_info:
-            self._status_label(
-                self.status_frame, "✔",
-                f"Skyrim SE {self.game_info.exe_version}",
-                PAL["success"],
-            )
-        else:
-            self._status_label(
-                self.status_frame, "✖",
-                "Skyrim no detectado",
-                PAL["error"],
-            )
-
-        # Together
-        if self.together_exe:
-            self._status_label(
-                self.status_frame, "✔",
-                f"Cliente detectado: {self.together_exe.name}",
-                PAL["success"],
-            )
-        elif self.game_info:
-            self._status_label(
-                self.status_frame, "✖",
-                "Together no encontrado",
-                PAL["warning"],
-            )
-            self._build_together_checklist()
-        else:
-            self._status_label(
-                self.status_frame, "○",
-                "Together: detecta Skyrim primero",
-                PAL["muted"],
-            )
-
-        # Pack
-        pack_installed = self._detect_pack_installed()
-        if pack_installed:
-            self._status_label(
-                self.status_frame, "✔",
-                "Archivos gráficos detectados · verificar integridad",
-                PAL["success"],
-            )
-        elif self.manifest:
-            self._status_label(
-                self.status_frame, "○",
-                f"Pack grafico: {self.manifest.mod_count} mods disponibles",
-                PAL["muted"],
-            )
-
-        # Pack
-        if self._pack_dir.is_dir():
-            self._status_label(
-                self.status_frame, "✔",
-                f"Pack: {self._pack_dir}",
-                PAL["success"],
-            )
-        else:
-            self._status_label(
-                self.status_frame, "○",
-                "Archivos del pack no encontrados",
-                PAL["warning"],
-            )
-
-    def _status_label(self, parent: tk.Frame, icon: str, text: str, color: str) -> None:
-        row = tk.Frame(parent, bg=PAL["bg"], padx=8, pady=4)
-        row.pack(anchor="w", fill="x", pady=2)
-        tk.Label(
-            row, text=f" {icon}  {text}",
-            font=(F_UI, 10), fg=color, bg=PAL["bg"],
-        ).pack(anchor="w")
-
-    def _build_together_checklist(self) -> None:
-        """Muestra que componentes faltan con boton de descarga."""
-        if not self.game_info:
+        if not hasattr(self, "_status_rows") or not hasattr(self, "_mod_vars"):
             return
 
-        box = tk.Frame(self.status_frame, bg=PAL["bg"])
-        box.pack(anchor="w", fill="x", padx=(16, 0), pady=(4, 0))
+        def row(key: str, sign: str, text: str) -> None:
+            color = PAL[{"✔": "success", "!": "warning", "✖": "error", "○": "muted"}[sign]]
+            icon, value = self._status_rows[key]
+            icon.configure(text=sign, fg=color)
+            value.configure(text=text, fg=color)
 
-        tk.Label(
-            box, text="Componentes necesarios:",
-            font=(F_UI, 9, "bold"), fg=PAL["text"], bg=PAL["bg"],
-        ).pack(anchor="w", padx=8, pady=(6, 2))
+        game = bool(self.game_info)
+        ready = self._is_together_ready()
+        better = ready and self._has_but_better()
+        row("skyrim", "✔" if game else "✖", "Detectado" if game else "Sin detectar")
+        row("together", "✔" if better else "!" if ready else "✖" if game else "○",
+            "Listo" if better else "Falta But Better" if ready else "Sin instalar" if game else "Sin comprobar")
+        total = len(self._mod_vars)
+        missing = self._missing_mods
+        checking = game and missing is None and not getattr(self, "_scan_error", False)
+        graphics = bool(total and missing is not None
+                        and not any(self._mod_vars[mid].get() for mid in missing))
+        if not game or checking:
+            row("pack", "○", "Comprobando…" if game else "Sin comprobar")
+        elif missing is None or not total:
+            row("pack", "✖", "Error de lectura")
+        else:
+            row("pack", "✔" if not missing else "○" if graphics else "!",
+                f"{total - len(missing)}/{total}" + (" · selección lista" if missing and graphics else ""))
 
-        for comp in TOGETHER_COMPONENTS:
-            is_optional = comp.get("optional", False)
-            installed = self._check_component(comp)
-            row = tk.Frame(box, bg=PAL["bg"])
-            row.pack(anchor="w", fill="x", padx=8, pady=1)
+        s = getattr(self, "_body_snapshot", None)
+        body_ok = False
+        if not game or not s or checking:
+            for key in ("bodies", "clothes", "obody"):
+                row(key, "○" if not game or checking else "✖",
+                    "Sin comprobar" if not game else "Comprobando…" if checking else "No disponible")
+        else:
+            choice = self._body_choice()
+            body_ok = not self._body_changes(s, choice)
+            base_ok = s.state == "ok" and not s.missing_files and s.physics and s.style == choice.style
+            style = self._style_name(s.style) if s.style else "Sin instalar"
+            if s.state == "parcial" or s.missing_files:
+                style = "Incompleto"
+            elif s.style and not s.physics:
+                style += " · falta CBPC"
+            elif s.style and s.style != choice.style:
+                style += " · cambio pendiente"
+            row("bodies", "✔" if base_ok else "!", style)
+            clothes_ok = s.nude == choice.nude and s.men == ("ok" if choice.men else "no")
+            women = "desnudas" if s.nude else "con ropa interior"
+            men_text = {"ok": "desnudos", "no": "con ropa interior", "parcial": "a medias"}[s.men]
+            row("clothes", "✔" if clothes_ok else "!",
+                f"Mujeres {women} · Hombres {men_text}")
+            ob_ok = s.obody == ("ok" if choice.obody else "no")
+            row("obody", ("✔" if choice.obody else "○") if ob_ok else "!",
+                {"ok": "Activo", "no": "Desactivado", "parcial": "Incompleto"}[s.obody]
+                if ob_ok or s.obody == "parcial" else "Cambio pendiente")
 
-            if installed:
-                tk.Label(
-                    row, text=f"  ✔ {comp['name']}",
-                    font=(F_UI, 9), fg=PAL["success"], bg=PAL["bg"],
-                ).pack(side="left")
-            else:
-                miss_color = PAL["muted"] if is_optional else PAL["error"]
-                miss_icon = "○" if is_optional else "✖"
-                tk.Label(
-                    row, text=f"  {miss_icon} {comp['name']}",
-                    font=(F_UI, 9), fg=miss_color, bg=PAL["bg"],
-                ).pack(side="left")
-                if comp.get("local_install") and self._find_cbpc_archive():
-                    tk.Button(
-                        row, text="Instalar (ya descargado)",
-                        font=(F_UI, 8, "bold"), fg=PAL["bg"], bg=PAL["success"],
-                        bd=0, cursor="hand2", padx=4,
-                        command=self._cmd_install_cbpc,
-                    ).pack(side="left", padx=(8, 0))
-                else:
-                    tk.Button(
-                        row, text="Descargar →",
-                        font=(F_UI, 8), fg=PAL["primary"], bg=PAL["bg"],
-                        bd=0, cursor="hand2",
-                        command=lambda url=comp["url"]: self._open_url(url),
-                    ).pack(side="left", padx=(8, 0))
+        complete = better and graphics and body_ok
+        if checking:
+            headline, color = "Comprobando tu instalación…", "primary"
+        elif complete:
+            headline, color = "✔ TODO INSTALADO CORRECTAMENTE", "success"
+        else:
+            headline, color = "! Falta completar la instalación", "warning"
+        self.lbl_headline.configure(text=headline, fg=PAL[color])
+        self._detail_page = "together" if not better else "pack" if not graphics else "bodies"
+        if complete:
+            self._detail_page = "together"
+        self._update_play_button(ready, not complete and not checking)
+        if game:
+            self.btn_find_game.pack_forget()
+        else:
+            self.btn_find_game.pack(side="left", padx=6)
 
-        tk.Label(
-            box, text="",
-            font=(F_UI, 1), bg=PAL["bg"],
-        ).pack(pady=(0, 4))
-
-        tk.Button(
-            box, text=" Verificar de nuevo ",
-            font=(F_UI, 9), fg=PAL["bg"], bg=PAL["primary"],
-            activeforeground=PAL["bg"], activebackground=PAL["success"],
-            bd=0, cursor="hand2", padx=8, pady=2,
-            command=self._cmd_recheck,
-        ).pack(anchor="w", padx=8, pady=(2, 8))
+    def _show_details(self) -> None:
+        if not self.game_info:
+            self._cmd_select_game()
+        else:
+            self._show_page(self._detail_page)
 
     def _check_component(self, comp: dict) -> bool:
         if not self.game_info:
@@ -1090,6 +1037,8 @@ class LauncherApp:
         dd = self.game_info.data_dir
         if not comp.get("optional") and is_half_done(gd):
             return False
+        if comp.get("local_install"):
+            return (dd / "SKSE" / "Plugins" / "cbp.dll").is_file()
         if comp["check_in"] == "game_dir":
             return (gd / comp["check_file"]).is_file()
         elif comp["check_in"] == "together_dir":
@@ -1102,14 +1051,6 @@ class LauncherApp:
                     for f in skse.iterdir() if f.is_file()
                 )
         return False
-
-    def _find_cbpc_archive(self) -> Path | None:
-        """Busca en las descargas el archivo exacto de CBPC (Nexus 21224) del pack."""
-        src = next((x for x in self.full_manifest.sources if x.nexus_mod_id == 21224), None) \
-            if self.full_manifest else None
-        if src is None:
-            return None
-        return next(filter(None, (watch_download_folder(d, src) for d in self._search_folders())), None)
 
     def _game_runtime_folder(self) -> str | None:
         """Carpeta del FOMOD de CBPC para este juego, p.ej. 'SSE 1.7.104'."""
@@ -1124,6 +1065,7 @@ class LauncherApp:
     def _install_cbpc_from_archive(self, archive: Path) -> str | None:
         """Instala cbp.dll de la version correcta. Devuelve None o el error."""
         runtime = self._game_runtime_folder()
+        self._require_closed()
         if not runtime:
             return "No se encuentra SKSE instalado (instala Together primero)."
         tmp = self.game_info.game_dir / LAUNCHER_DIR / "cbpc_tmp"
@@ -1138,6 +1080,7 @@ class LauncherApp:
                 return f"Este CBPC no trae version para tu juego ({runtime})."
             plugins = self.game_info.data_dir / "SKSE" / "Plugins"
             plugins.mkdir(parents=True, exist_ok=True)
+            self._require_closed()
             shutil.copy2(dll, plugins / "cbp.dll")
             log.info(f"CBPC: instalado cbp.dll ({runtime}) desde {archive.name}")
         except Exception as e:
@@ -1148,38 +1091,9 @@ class LauncherApp:
         self._install_cbpc_configs()
         return None
 
-    def _cmd_install_cbpc(self) -> None:
-        if self._job:
-            self._toast(f"Espera a que termine: {self._job}.")
-            return
-        archive = self._find_cbpc_archive()
-        if not archive:
-            messagebox.showinfo(
-                "CBPC",
-                "No encuentro el archivo de CBPC en Descargas.\n"
-                "Descargalo desde Nexus (boton Descargar) y pulsa de nuevo.",
-                parent=self.root,
-            )
-            return
-        if is_game_process_running():
-            messagebox.showwarning("Juego abierto", "Cierra Skyrim y Together antes de instalar.")
-            return
-        err = self._install_cbpc_from_archive(archive)
-        if err:
-            messagebox.showwarning("CBPC", f"No se pudo instalar CBPC:\n{err}", parent=self.root)
-        else:
-            messagebox.showinfo(
-                "CBPC", "Fisicas CBPC instaladas con la configuracion del server.",
-                parent=self.root,
-            )
-        self._build_status_display()
-        self._update_play_button()
-        if hasattr(self, "together_list_frame"):
-            self._refresh_together_list()
-
     def _install_cbpc_configs(self) -> None:
         """Si CBPC esta instalado, copia las configs de fisica incluidas."""
-        if not self.game_info:
+        if not self.game_info or is_game_process_running():
             return
         skse_plugins = self.game_info.data_dir / "SKSE" / "Plugins"
         if not skse_plugins.is_dir():
@@ -1218,20 +1132,14 @@ class LauncherApp:
             if not c.get("optional")
         )
 
-    def _update_play_button(self) -> None:
-        if not hasattr(self, "btn_jugar"):
-            return
-        ready = self._is_together_ready()
-        if ready:
-            self.btn_jugar.configure(
-                state="normal", cursor="hand2",
-                fg=PAL["accent"],
-            )
+    def _update_play_button(self, ready: bool, incomplete: bool) -> None:
+        # El pack es opcional: solo Together decide la acción principal.
+        self.btn_jugar.configure(text="JUGAR" if ready else "INSTALAR TODO",
+                                 command=self._cmd_play if ready else self._cmd_install_all)
+        if ready and incomplete:
+            self.btn_complete.pack(before=self.home_links)
         else:
-            self.btn_jugar.configure(
-                state="disabled", cursor="",
-                disabledforeground=PAL["muted"],
-            )
+            self.btn_complete.pack_forget()
 
     # =========================================================
     #  PAGINA TOGETHER — checklist de componentes
@@ -1288,26 +1196,14 @@ class LauncherApp:
             bg=PAL["panel"], cursor="hand2",
         )
         guide_lbl.pack(side="left", padx=(12, 0))
-        guide_lbl.bind("<Button-1>", lambda _: self._show_welcome())
+        guide_lbl.bind("<Button-1>", lambda _: self._show_page("guide"))
 
     def _refresh_together_list(self) -> None:
         for w in self.together_list_frame.winfo_children():
             w.destroy()
 
-        required = [c for c in TOGETHER_COMPONENTS if not c.get("optional")]
-        optional = [c for c in TOGETHER_COMPONENTS if c.get("optional")]
-
-        for comp in required:
-            self._together_card(comp)
-
-        if optional:
-            tk.Label(
-                self.together_list_frame,
-                text="Opcionales:",
-                font=(F_UI, 9, "bold"), fg=PAL["muted"],
-                bg=PAL["panel"],
-            ).pack(anchor="w", pady=(8, 2))
-            for comp in optional:
+        for comp in TOGETHER_COMPONENTS:
+            if not comp.get("optional"):
                 self._together_card(comp)
 
     def _together_card(self, comp: dict) -> None:
@@ -1341,13 +1237,6 @@ class LauncherApp:
                 bd=0, cursor="hand2",
                 command=lambda url=comp["url"]: self._open_url(url),
             ).pack(side="right")
-            if comp.get("local_install") and self._find_cbpc_archive():
-                tk.Button(
-                    top, text=" Instalar (ya descargado) ",
-                    font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["success"],
-                    bd=0, cursor="hand2",
-                    command=self._cmd_install_cbpc,
-                ).pack(side="right", padx=(0, 6))
 
         tk.Label(
             card, text=comp["desc"],
@@ -1365,107 +1254,36 @@ class LauncherApp:
         # Agrupar sources por nexus_mod_id
         self._mod_groups: dict[int, list] = {}
         self._mod_labels: dict[int, str] = {}
-        if self.full_manifest:
-            for src in self.full_manifest.sources:
+        if self.manifest:
+            for src in self.manifest.sources:
                 self._mod_groups.setdefault(src.nexus_mod_id, []).append(src)
                 if src.nexus_mod_id not in self._mod_labels:
                     self._mod_labels[src.nexus_mod_id] = src.label
 
-        # Pack base marcado; cuerpos opcionales solo si ya estan descargados
-        self._mod_vars: dict[int, tk.BooleanVar] = {}
-        self._body_mods = [
-            mod_id for mod_id, srcs in self._mod_groups.items()
-            if any(s.optional for s in srcs)
-        ]
-        body_state = self._bodies_state()[0]
-        for mod_id in self._mod_groups:
-            self._mod_vars[mod_id] = tk.BooleanVar(
-                value=mod_id not in self._body_mods or body_state != "no"
-            )
-
-        # Titulo
-        tk.Label(
-            page, text="Mods Graficos",
-            font=(F_TITLE, 20, "bold"), fg=PAL["text"], bg=PAL["panel"],
-        ).pack(anchor="w")
-
-        count = len(self._mod_groups) - len(self._body_mods)
-        tk.Label(
-            page,
-            text=f"{count} mods del pack · Marca los que quieras instalar. "
-                 "Los cuerpos son opcionales.",
-            font=(F_UI, 9), fg=PAL["muted"], bg=PAL["panel"],
-            justify="left",
-        ).pack(anchor="w", pady=(2, 4))
-
-        # Cuerpos y fisicas: un solo boton para todo
-        if self.recipe and self._body_mods:
-            box = tk.Frame(
-                page, bg=PAL["bg"],
-                highlightbackground=PAL["accent"], highlightthickness=1,
-            )
-            box.pack(fill="x", pady=(0, 6))
-            styles_row = tk.Frame(box, bg=PAL["bg"])
-            styles_row.pack(side="bottom", fill="x", padx=4, pady=(0, 4))
-            tk.Label(styles_row, text="Estilo:", font=(F_UI, 8, "bold"),
-                     fg=PAL["text"], bg=PAL["bg"]).pack(side="left", padx=(4, 2))
-            self.var_style = tk.StringVar(value=self._load_style_pref())
-            for key, style in self.recipe.styles.items():
-                tk.Radiobutton(
-                    styles_row, text=style["label"], value=key, variable=self.var_style,
-                    command=self._cmd_style,
-                    font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
-                    activeforeground=PAL["text"], activebackground=PAL["bg"],
-                    bd=0, highlightthickness=0, cursor="hand2",
-                ).pack(side="left", padx=(0, 6))
-            self.btn_bodies = tk.Button(
-                box, text="", font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["accent"],
-                activeforeground=PAL["bg"], activebackground=PAL["success"],
-                disabledforeground=PAL["bg"],
-                bd=0, cursor="hand2", padx=10, pady=5, command=self._cmd_bodies,
-            )
-            self.btn_bodies.pack(side="right", padx=8, pady=6)
-            tk.Label(
-                box, text="Cuerpos y físicas (opcional)",
-                font=(F_UI, 10, "bold"), fg=PAL["text"], bg=PAL["bg"],
-            ).pack(anchor="w", padx=8, pady=(5, 0))
-            self.lbl_bodies = tk.Label(
-                box, text="", font=(F_UI, 8), fg=PAL["muted"], bg=PAL["bg"],
-                justify="left", wraplength=290,
-            )
-            self.lbl_bodies.pack(anchor="w", padx=8)
-            self.var_nude = tk.BooleanVar(value=bool(
-                self._load_nude_pref() if self._wanted_nude is None else self._wanted_nude))
-            tk.Checkbutton(
-                box, text="Mujeres sin ropa interior (desnudo completo)",
-                variable=self.var_nude, command=self._cmd_nude,
-                font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
-                activeforeground=PAL["text"], activebackground=PAL["bg"],
-                bd=0, highlightthickness=0, cursor="hand2",
-            ).pack(anchor="w", padx=4)
-            if self.men:
-                self.var_men = tk.BooleanVar(value=self._men_state() != "no")
-                self.chk_men = tk.Checkbutton(
-                    box, text="", variable=self.var_men, command=self._cmd_men,
-                    font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
-                    activeforeground=PAL["text"], activebackground=PAL["bg"],
-                    bd=0, highlightthickness=0, cursor="hand2",
-                )
-                self.chk_men.pack(anchor="w", padx=4)
-            if self.obody:
-                self.var_obody = tk.BooleanVar(value=self._obody_state() != "no")
-                self.chk_obody = tk.Checkbutton(
-                    box, text="", variable=self.var_obody, command=self._cmd_obody,
-                    font=(F_UI, 8), fg=PAL["text"], bg=PAL["bg"], selectcolor=PAL["panel"],
-                    activeforeground=PAL["text"], activebackground=PAL["bg"],
-                    bd=0, highlightthickness=0, cursor="hand2",
-                )
-                self.chk_obody.pack(anchor="w", padx=4)
-            self._refresh_bodies_box()
-
-        # Barra de seleccion + boton instalar
-        action_row = tk.Frame(page, bg=PAL["panel"])
-        action_row.pack(fill="x", pady=(0, 2))
+        self._mod_vars = {mid: tk.BooleanVar(value=True) for mid in self._mod_groups}
+        self._advanced = False
+        self._missing_mods: set[int] | None = None
+        self._damaged_sources: set[tuple[int, int]] = set()
+        self._mod_checks: dict[int, tk.Label] = {}
+        top = tk.Frame(page, bg=PAL["panel"])
+        top.pack(fill="x")
+        tk.Button(top, text="COMPROBAR GRÁFICOS", font=(F_UI, 9, "bold"),
+                  fg=PAL["bg"], bg=PAL["primary"], activebackground=PAL["success"],
+                  bd=0, cursor="hand2", padx=8, pady=5,
+                  command=lambda: self._cmd_verify(graphics_only=True)).pack(side="right")
+        self.lbl_pack_state = tk.Label(top, text="Comprobando los mods…", font=(F_UI, 10, "bold"),
+                                       fg=PAL["muted"], bg=PAL["panel"])
+        self.lbl_pack_state.pack(side="left")
+        self.pack_progress = ttk.Progressbar(page, maximum=max(len(self._mod_groups), 1))
+        self.pack_progress.pack(fill="x", pady=(6, 8))
+        self.btn_advanced = tk.Button(page, text="▸ Opciones avanzadas", anchor="w",
+                                      font=(F_UI, 10, "bold"), fg=PAL["primary"], bg=PAL["panel"],
+                                      activeforeground=PAL["accent"], activebackground=PAL["panel"],
+                                      cursor="hand2", bd=0, command=self._toggle_advanced)
+        self.btn_advanced.pack(fill="x")
+        self.advanced_frame = tk.Frame(page, bg=PAL["panel"])
+        action_row = tk.Frame(self.advanced_frame, bg=PAL["panel"])
+        action_row.pack(fill="x", pady=3)
 
         tk.Button(
             action_row, text="Todo",
@@ -1486,8 +1304,17 @@ class LauncherApp:
         )
         self.lbl_selected.pack(side="left", padx=(8, 0))
 
+        tk.Button(action_row, text="DESINSTALAR MODS", font=(F_UI, 8, "bold"),
+                  fg=PAL["error"], bg=PAL["bg"], activeforeground=PAL["bg"],
+                  activebackground=PAL["error"], bd=0, cursor="hand2", padx=6, pady=3,
+                  command=self._cmd_uninstall_mods).pack(side="right")
+        buttons = tk.Frame(self.advanced_frame, bg=PAL["panel"])
+        buttons.pack(fill="x", pady=(0, 3))
+        self.lbl_archives = tk.Label(buttons, text="", font=(F_UI, 8),
+                                     fg=PAL["muted"], bg=PAL["panel"])
+        self.lbl_archives.pack(side="left")
         self.btn_install_mods = tk.Button(
-            action_row, text="  INSTALAR  ",
+            buttons, text="  INSTALAR  ",
             font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["primary"],
             activeforeground=PAL["bg"], activebackground=PAL["accent"],
             bd=0, cursor="hand2", padx=10, pady=4,
@@ -1496,7 +1323,7 @@ class LauncherApp:
         self.btn_install_mods.pack(side="right")
 
         self.btn_download_install = tk.Button(
-            action_row, text="  DESCARGAR  ",
+            buttons, text="  DESCARGAR  ",
             font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["accent"],
             activeforeground=PAL["bg"], activebackground=PAL["warning"],
             bd=0, cursor="hand2", padx=10, pady=4,
@@ -1505,48 +1332,13 @@ class LauncherApp:
         self.btn_download_install.pack(side="right", padx=(0, 6))
 
         self.mod_search = tk.StringVar()
-        search_row = tk.Frame(page, bg=PAL["panel"])
+        self.search_row = search_row = tk.Frame(page, bg=PAL["panel"])
         search_row.pack(fill="x", pady=4)
         tk.Label(search_row, text="Buscar mod", bg=PAL["panel"], fg=PAL["text"]).pack(side="left")
-        tk.Entry(search_row, textvariable=self.mod_search).pack(side="left", fill="x", expand=True, padx=8)
+        tk.Entry(search_row, textvariable=self.mod_search, bg=PAL["bg"], fg=PAL["text"],
+                 insertbackground=PAL["text"], font=(F_UI, 10), relief="flat").pack(
+                     side="left", fill="x", expand=True, padx=(8, 0), ipady=3)
         self.mod_search.trace_add("write", lambda *_: self._populate_mod_checkboxes())
-
-        # Estado
-        status_row = tk.Frame(page, bg=PAL["panel"])
-        status_row.pack(fill="x")
-
-        self.lbl_archives = tk.Label(
-            status_row, text="",
-            font=(F_UI, 9), fg=PAL["muted"], bg=PAL["panel"],
-        )
-        self.lbl_archives.pack(side="left")
-
-        self.lbl_pack_state = tk.Label(
-            status_row, text="",
-            font=(F_UI, 9), fg=PAL["muted"], bg=PAL["panel"],
-        )
-        self.lbl_pack_state.pack(side="left", padx=(12, 0))
-        self._refresh_pack_state()
-
-        # Fila inferior: verificar / desinstalar
-        bottom = tk.Frame(page, bg=PAL["panel"])
-        bottom.pack(side="bottom", fill="x", pady=(4, 0))
-
-        tk.Button(
-            bottom, text="  VERIFICAR / REPARAR  ",
-            font=(F_UI, 9, "bold"), fg=PAL["bg"], bg=PAL["primary"],
-            activeforeground=PAL["bg"], activebackground=PAL["success"],
-            bd=0, cursor="hand2", padx=8, pady=4,
-            command=self._cmd_verify,
-        ).pack(side="left")
-
-        tk.Button(
-            bottom, text="  DESINSTALAR MODS  ",
-            font=(F_UI, 9, "bold"), fg=PAL["bg"], bg="#c0392b",
-            activeforeground=PAL["bg"], activebackground="#e74c3c",
-            bd=0, cursor="hand2", padx=8, pady=4,
-            command=self._cmd_uninstall_mods,
-        ).pack(side="right")
 
         # Lista de mods scrollable con checkboxes
         list_frame = tk.Frame(page, bg=PAL["panel"])
@@ -1581,18 +1373,24 @@ class LauncherApp:
             )
 
         self._pack_canvas.bind("<Configure>", _on_canvas_resize)
-        self._pack_canvas.bind_all(
-            "<MouseWheel>",
-            lambda e: self._pack_canvas.yview_scroll(
-                -1 * (e.delta // 120), "units"
-            ),
-        )
-
+        self.root.bind("<MouseWheel>", self._scroll_pack, add="+")
         self._populate_mod_checkboxes()
 
-        self._update_selected_count()
+    def _scroll_pack(self, event: tk.Event) -> None:
+        if self._current_page == "pack":
+            self._pack_canvas.yview_scroll(-(event.delta // 120), "units")
+
+    def _toggle_advanced(self) -> None:
+        self._advanced = not self._advanced
+        if self._advanced:
+            self.advanced_frame.pack(fill="x", before=self.search_row)
+        else:
+            self.advanced_frame.pack_forget()
+        self.btn_advanced.configure(text=("▾" if self._advanced else "▸") + " Opciones avanzadas")
+        self._populate_mod_checkboxes()
 
     def _populate_mod_checkboxes(self) -> None:
+        self._mod_checks.clear()
         for child in self.mod_list_inner.winfo_children():
             child.destroy()
         if not self.manifest:
@@ -1606,7 +1404,7 @@ class LauncherApp:
         categories = get_categories_with_mods(list(self._mod_groups.keys()))
 
         ROW_EVEN = PAL["bg"]
-        ROW_ODD = "#0F1A28"
+        ROW_ODD = PAL["panel"]
         row_idx = 0
 
         for cat_name, mod_ids in categories:
@@ -1637,172 +1435,244 @@ class LauncherApp:
                 row_idx += 1
                 self._render_mod_row(mod_id, info, sources, row_bg)
 
+        if not row_idx:
+            tk.Label(self.mod_list_inner, text="No hay mods que coincidan con la búsqueda.",
+                     fg=PAL["muted"], bg=PAL["bg"], font=(F_UI, 9)).pack(pady=12)
         self._update_selected_count()
+        self._paint_pack_state()
 
     def _render_mod_row(self, mod_id: int, info, sources: list, row_bg: str) -> None:
         row = tk.Frame(self.mod_list_inner, bg=row_bg, padx=6, pady=2)
         row.pack(fill="x")
 
-        cb = tk.Checkbutton(
-            row, variable=self._mod_vars[mod_id],
-            bg=row_bg, activebackground=row_bg,
-            selectcolor=row_bg, fg=PAL["primary"],
-            activeforeground=PAL["primary"],
-            bd=0, highlightthickness=0,
-            command=lambda m=mod_id: self._on_mod_toggled(m),
-        )
-        cb.pack(side="left", anchor="n", pady=2)
+        mark = self._mod_checks[mod_id] = tk.Label(row, width=2, font=(F_UI, 10, "bold"), bg=row_bg)
+        mark.pack(side="left", anchor="n")
+        if self._advanced:
+            tk.Checkbutton(row, variable=self._mod_vars[mod_id], bg=row_bg,
+                           activebackground=row_bg, selectcolor=PAL["bg"], fg=PAL["primary"],
+                           bd=0, highlightthickness=0, command=self._update_selected_count
+                           ).pack(side="left", anchor="n")
+            links = tk.Frame(row, bg=row_bg)
+            links.pack(side="right", anchor="n")
+            for i, src in enumerate(sources, 1):
+                name = "Nexus" if len(sources) == 1 else f"Nexus {i}/{len(sources)}"
+                tk.Button(links, text=f"{name} · {src.archive_size / 1048576:.0f} MB",
+                          font=(F_UI, 8, "underline"), fg=PAL["primary"], bg=row_bg,
+                          bd=0, cursor="hand2", command=lambda u=src.nexus_url: self._open_url(u)
+                          ).pack(anchor="e")
+        text = tk.Frame(row, bg=row_bg)
+        text.pack(side="left", fill="x", expand=True, padx=4)
+        for label, font, color in [(info.name, (F_UI, 9, "bold"), PAL["text"]),
+                                   (info.description, (F_UI, 8), PAL["muted"])]:
+            tk.Label(text, text=label, font=font, fg=color, bg=row_bg, anchor="w",
+                     wraplength=275 if self._advanced else 390, justify="left").pack(anchor="w")
 
-        text_frame = tk.Frame(row, bg=row_bg)
-        text_frame.pack(side="left", fill="x", expand=True, padx=(4, 0))
+    def _build_page_guide(self) -> None:
+        page = tk.Frame(self.pages_box, bg=PAL["panel"])
+        self._pages["guide"] = page
+        text = tk.Text(page, wrap="word", bg=PAL["panel"], fg=PAL["text"],
+                       font=(F_UI, 10), padx=4, pady=4, spacing2=2, bd=0,
+                       highlightthickness=0, cursor="arrow", width=1, height=1)
+        scroll = tk.Scrollbar(page, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        text.pack(fill="both", expand=True)
+        text.tag_configure("title", font=(F_TITLE, 14, "bold"), foreground=PAL["accent"],
+                           spacing1=6, spacing3=5)
+        sections = [
+            ("1. Qué hay en cada pestaña",
+             "INICIO te dice qué tienes instalado y te deja jugar.\n"
+             "TOGETHER reúne los componentes del multijugador.\n"
+             "MODS GRÁFICOS muestra los mods del mundo de Skyrim. Usa el buscador para "
+             "encontrar uno. En Opciones avanzadas puedes elegirlos, descargarlos, "
+             "instalarlos desde tu PC o desinstalar los gráficos.\n"
+             "CUERPOS cambia el aspecto de los personajes adultos y sus físicas.\n"
+             "GUÍA es la ayuda que estás leyendo."),
+            ("2. Tu primera partida",
+             "Cierra Skyrim. Si INICIO no lo encuentra, pulsa Buscar Skyrim y elige la "
+             "carpeta donde está SkyrimSE.exe.\n"
+             "Revisa TOGETHER y elige tus opciones en CUERPOS. Vuelve a INICIO y pulsa "
+             "INSTALAR TODO. Primero se instala Together y después el resto. Si ya tienes "
+             "Together, usa COMPLETAR INSTALACIÓN para añadir lo que falte.\n"
+             "Pulsa JUGAR cuando Together esté listo. Los gráficos y los cuerpos son opcionales."),
+            ("3. Descargar desde Nexus",
+             "Basta con una cuenta gratuita de Nexus Mods. El launcher busca primero qué "
+             "tienes instalado y qué archivos ya has descargado. Si falta alguno, te pedirá "
+             "permiso para abrir Nexus.\n"
+             "Si aparece un captcha, pulsa PAUSAR. Inicia sesión o resuelve el captcha en el navegador. "
+             "Vuelve al launcher y pulsa CONTINUAR cuando aparezca. En modo manual pulsa "
+             "«Slow Download» en Nexus y guarda el archivo en la carpeta indicada. "
+             "Si cancelas, al volver a empezar se aprovechan las descargas completas."),
+            ("4. Actualizar el launcher",
+             "Cuando veas «Nueva versión», espera a que termine la tarea en curso y pulsa "
+             "ACTUALIZAR AHORA. Deja que el launcher se reinicie. Al volver a INICIO verás "
+             "qué sigue instalado aunque hayas vaciado Descargas."),
+            ("5. Cuerpos, ropa y físicas",
+             "Todos usamos el mismo estilo de cuerpos: «Muy variado». CBPC añade las físicas.\n"
+             "La primera casilla quita la ropa interior a las mujeres adultas. La segunda "
+             "hace lo mismo con los hombres adultos mediante TNG. La tercera usa RaceMenu "
+             "y OBody para dar cuerpos distintos a los NPC adultos. Los niños nunca cambian.\n"
+             "Revisa la línea Pendiente y pulsa APLICAR CAMBIOS. Si se abre BodySlide, "
+             "deja que termine. Para quitar una opción, desmárcala y vuelve a aplicar.\n"
+             "Antes de activar OBody se copian tus últimas partidas y Plugins.txt en "
+             "«.skyrim-pack-launcher\\copias» dentro de Skyrim. Si desactivas OBody, una "
+             "partida guardada con él puede conservar restos del mod."),
+            ("6. Comprobar y reparar",
+             "Al abrir el launcher se comprueba el tamaño de los archivos. Para revisar su "
+             "contenido, pulsa Comprobar instalación en INICIO. Si solo quieres revisar el "
+             "pack gráfico, pulsa COMPROBAR GRÁFICOS. Si hay archivos dañados, acepta la "
+             "reparación. Para los cuerpos, revisa lo pendiente en CUERPOS."),
+            ("7. Si algo falla",
+             "Cierra Skyrim y Together antes de instalar. Windows Defender puede tardar en "
+             "revisar archivos grandes. Mira el progreso en la barra inferior.\n"
+             "Para consultar el registro, pega esta ruta en el Explorador de archivos:\n"
+             r"%USERPROFILE%\.skyrim_together_launcher\launcher.log"),
+            ("8. Qué no hace el launcher",
+             "El pack gráfico no añade plugins ESP, ESM, ESL ni DLL. Las excepciones son "
+             "las físicas CBPC y las opciones de TNG y RaceMenu con OBody y SkyUI.\n"
+             "No modifica Creation Club, tus partidas ni el servidor. Solo hace la copia "
+             "indicada antes de activar OBody. Tampoco cambia los INI del juego, instala "
+             "ENB, reinstala Skyrim ni sustituye al instalador de Skyrim Together.\n"
+             "No redistribuye archivos de Nexus. Cada descarga pasa por tu cuenta."),
+        ]
+        for heading, paragraph in sections:
+            text.insert("end", heading + "\n", "title")
+            text.insert("end", paragraph + "\n\n")
+        text.configure(state="disabled")
 
-        name_lbl = tk.Label(
-            text_frame, text=info.name,
-            font=(F_UI, 9, "bold"), fg=PAL["text"], bg=row_bg,
-            anchor="w", cursor="hand2",
-        )
-        name_lbl.pack(anchor="w")
-        name_lbl.bind(
-            "<Button-1>",
-            lambda _, m=mod_id, v=self._mod_vars[mod_id]: (
-                v.set(not v.get()), self._on_mod_toggled(m)
-            ),
-        )
+    # -- Cuerpos y físicas --
 
-        desc_lbl = tk.Label(
-            text_frame, text=info.description,
-            font=(F_UI, 8), fg=PAL["muted"], bg=row_bg,
-            anchor="w", cursor="hand2",
-        )
-        desc_lbl.pack(anchor="w")
-        desc_lbl.bind(
-            "<Button-1>",
-            lambda _, m=mod_id, v=self._mod_vars[mod_id]: (
-                v.set(not v.get()), self._on_mod_toggled(m)
-            ),
-        )
+    def _style_name(self, key: str) -> str:
+        return "Normal" if key == bodies.DEFAULT_STYLE else self.recipe.styles.get(
+            key, {}).get("label", "Desconocido")
 
-        right_frame = tk.Frame(row, bg=row_bg)
-        right_frame.pack(side="right", anchor="n", pady=2)
+    def _build_page_bodies(self) -> None:
+        page = tk.Frame(self.pages_box, bg=PAL["panel"])
+        self._pages["bodies"] = page
+        if not (self.recipe and self.men and self.obody):
+            tk.Label(page, text="No se han podido cargar los datos de cuerpos.",
+                     fg=PAL["error"], bg=PAL["panel"]).pack()
+            return
+        tk.Label(page, text="Cuerpos y físicas", font=(F_TITLE, 18, "bold"),
+                 fg=PAL["text"], bg=PAL["panel"]).pack(anchor="w")
+        self.lbl_bodies = tk.Label(page, font=(F_UI, 10, "bold"), bg=PAL["panel"])
+        self.lbl_bodies.pack(anchor="w", pady=(5, 0))
+        self.lbl_cbpc = tk.Label(page, font=(F_UI, 9), bg=PAL["panel"])
+        self.lbl_cbpc.pack(anchor="w", pady=(0, 8))
+        box = tk.Frame(page, bg=PAL["bg"], padx=10, pady=8,
+                       highlightbackground=PAL["border"], highlightthickness=1)
+        box.pack(fill="x")
+        tk.Label(box, text=f"Estilo de cuerpos: «{self._style_name(self.recipe.group_style)}», "
+                 "el mismo para todos.", font=(F_UI, 10),
+                 fg=PAL["primary"], bg=PAL["bg"]).pack(anchor="w", pady=(0, 6))
+        self.var_style = tk.StringVar(value=self._load_style_pref())
+        self.var_nude, self.var_men, self.var_obody = (tk.BooleanVar() for _ in range(3))
+        common = dict(font=(F_UI, 10), fg=PAL["text"], bg=PAL["bg"],
+                      selectcolor=PAL["panel"], activeforeground=PAL["primary"],
+                      activebackground=PAL["bg"], bd=0, highlightthickness=0,
+                      cursor="hand2", command=self._stage_bodies)
+        for var, name in ((self.var_nude, "Mujeres sin ropa interior"),
+                          (self.var_men, "Hombres sin ropa interior (TNG)"),
+                          (self.var_obody, "Cuerpos distintos en cada NPC (RaceMenu + OBody)")):
+            tk.Checkbutton(box, text=name, variable=var, **common).pack(anchor="w", pady=2)
+        tk.Label(box, text="Solo para adultos. Los niños nunca cambian.",
+                 fg=PAL["muted"], bg=PAL["bg"], font=(F_UI, 9)).pack(anchor="w", pady=(4, 0))
+        self.btn_bodies = tk.Button(
+            page, font=(F_UI, 11, "bold"), fg=PAL["bg"], bg=PAL["accent"],
+            activeforeground=PAL["bg"], activebackground=PAL["success"],
+            bd=0, cursor="hand2", pady=7, command=self._cmd_bodies)
+        self.btn_bodies.pack(side="bottom", fill="x", pady=(6, 0))
+        self.lbl_pending = tk.Label(page, font=(F_UI, 9), fg=PAL["warning"],
+                                    bg=PAL["panel"], wraplength=420, justify="left")
+        self.lbl_pending.pack(anchor="w", pady=(8, 0))
+        self._body_snapshot = BodyStatus("no", None, False, False, "no", "no")
+        if not self.game_info:
+            self._refresh_bodies_box(self._body_snapshot)
+        else:
+            self.lbl_bodies.configure(text="Comprobando los cuerpos…", fg=PAL["primary"])
+            self.btn_bodies.configure(text="APLICAR CAMBIOS", state="disabled")
 
-        n_assets = sum(s.asset_count for s in sources)
-        n_files = len(sources)
-        size_mb = sum(s.archive_size for s in sources) / 1024 / 1024
-        detail = f"{size_mb:.0f} MB"
-        if n_assets:
-            detail += f" · {n_assets} tex"
-        if n_files > 1:
-            detail += f" · {n_files} arch"
+    def _body_choice(self) -> BodyChoice:
+        return BodyChoice(self.var_style.get(), self.var_nude.get(),
+                          self.var_men.get(), self.var_obody.get())
 
-        tk.Label(
-            right_frame, text=detail,
-            font=(F_UI, 7), fg=PAL["muted"], bg=row_bg,
-        ).pack(anchor="e")
+    def _body_status(self) -> BodyStatus:
+        state = self._bodies_state()[0]
+        data = self.game_info.data_dir if self.game_info else None
+        cbpc = CBPC
+        missing_files = False
+        if state == "ok":
+            optional = self.full_manifest.optional_sources()
+            if optional:
+                missing_files = bool(pending_sources(
+                    self.full_manifest.subset(optional), data,
+                    ignored_paths=self._layer_paths().union(self.recipe.files)))
+        return BodyStatus(state, bodies.installed_style(data) if state == "ok" else None,
+                          self._check_component(cbpc),
+                          bool(data and bodies.is_nude(self.recipe, data)),
+                          self._men_state(), self._obody_state(), missing_files)
 
-        # Un enlace por archivo: con uno solo, los mods de dos archivos se bajaban a medias
-        for i, src in enumerate(sources, 1):
-            link = tk.Label(
-                right_frame, text="Nexus" if n_files == 1 else f"Nexus {i} de {n_files}",
-                font=(F_UI, 7, "underline"), fg=PAL["primary"],
-                bg=row_bg, cursor="hand2",
-            )
-            link.pack(anchor="e")
-            link.bind("<Button-1>", lambda _, u=src.nexus_url: self._open_url(u))
+    def _body_changes(self, status: BodyStatus, choice: BodyChoice) -> list[str]:
+        changes = []
+        if status.state != "ok" or status.missing_files:
+            changes.append("instalar cuerpos y ropa" if status.state == "no" else "reparar cuerpos y ropa")
+        if status.style != choice.style:
+            changes.append(f"poner «{self._style_name(choice.style)}»")
+        if not status.physics:
+            changes.append("instalar CBPC")
+        if status.nude != choice.nude:
+            changes.append(("quitar" if choice.nude else "poner") + " la ropa interior de mujer")
+        for name, state, want in (("TNG", status.men, choice.men),
+                                  ("RaceMenu y OBody", status.obody, choice.obody)):
+            if state != ("ok" if want else "no"):
+                changes.append(("quitar " if not want else
+                                "reparar " if state == "parcial" else "poner ") + name)
+        return changes
 
-        def _hover_in(e: tk.Event, r: tk.Frame = row) -> None:
-            for w in [r] + list(r.winfo_children()):
-                try:
-                    w.configure(bg=PAL["border"])
-                except Exception:
-                    pass
-                if isinstance(w, tk.Frame):
-                    for ww in w.winfo_children():
-                        try:
-                            ww.configure(bg=PAL["border"])
-                        except Exception:
-                            pass
+    def _stage_bodies(self) -> None:
+        """Las casillas solo modifican la vista. Se aplican al confirmar."""
+        self._bodies_staged = True
+        self._render_bodies()
+        self._build_status_display()
 
-        def _hover_out(
-            e: tk.Event, r: tk.Frame = row, bg: str = row_bg
-        ) -> None:
-            for w in [r] + list(r.winfo_children()):
-                try:
-                    w.configure(bg=bg)
-                except Exception:
-                    pass
-                if isinstance(w, tk.Frame):
-                    for ww in w.winfo_children():
-                        try:
-                            ww.configure(bg=bg)
-                        except Exception:
-                            pass
+    def _render_bodies(self) -> None:
+        changes = self._body_changes(self._body_snapshot, self._body_choice())
+        if not changes:
+            self._bodies_staged = False
+        self.lbl_pending.configure(text="Pendiente: " + ", ".join(changes) if changes
+                                   else "Sin cambios pendientes.",
+                                   fg=PAL["warning"] if changes else PAL["muted"])
+        self.btn_bodies.configure(text="APLICAR CAMBIOS" if changes else "REINSTALAR CUERPOS")
 
-        row.bind("<Enter>", _hover_in)
-        row.bind("<Leave>", _hover_out)
-        for child in row.winfo_children():
-            child.bind("<Enter>", _hover_in)
-            child.bind("<Leave>", _hover_out)
-            if isinstance(child, tk.Frame):
-                for grandchild in child.winfo_children():
-                    grandchild.bind("<Enter>", _hover_in)
-                    grandchild.bind("<Leave>", _hover_out)
-
-    def _on_mod_toggled(self, mod_id: int) -> None:
-        """Los mods de cuerpos se necesitan entre si: se marcan o desmarcan juntos."""
-        if mod_id in self._body_mods:
-            for m in self._body_mods:
-                self._mod_vars[m].set(self._mod_vars[mod_id].get())
-        self._update_selected_count()
-
-    def _refresh_bodies_box(self) -> None:
+    def _refresh_bodies_box(self, status: BodyStatus | None = None) -> None:
         if not hasattr(self, "btn_bodies"):
             return
-        if hasattr(self, "chk_men"):
-            men_state = self._men_state()
-            self.var_men.set(men_state != "no")
-            self.chk_men.configure(
-                text="Hombres sin ropa interior (desnudo completo)" if men_state != "parcial"
-                else "Hombres: quedó a medias. Púlsala para repararlo.",
-                fg=PAL["warning"] if men_state == "parcial" else PAL["text"])
-        if hasattr(self, "chk_obody"):
-            ob_state = self._obody_state()
-            self.var_obody.set(ob_state != "no")
-            self.chk_obody.configure(
-                text="Cuerpos distintos en cada NPC (RaceMenu + OBody)" if ob_state != "parcial"
-                else "RaceMenu y OBody: quedó a medias. Púlsala para repararlo.",
-                fg=PAL["warning"] if ob_state == "parcial" else PAL["text"])
-        state, n = self._bodies_state()
-        if state == "ok" and self._wanted_nude is None:
-            # Con los cuerpos puestos manda lo que hay en el juego, no lo que se eligio
-            actual = bodies.is_nude(self.recipe, self.game_info.data_dir)
-            self.var_nude.set(actual)
-            if self._load_nude_pref() not in (None, actual):
-                self._save_body_prefs(nude=actual)
-        cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
-        physics = self._check_component(cbpc)
-        chosen = self._load_style_pref()
-        installed = bodies.installed_style(self.game_info.data_dir) if state == "ok" else None
-        label = {k: v["label"] for k, v in self.recipe.styles.items()}
-        if state == "ok" and self._wanted_nude is not None:
-            text, color, btn = ("Cambio de ropa interior sin aplicar: hay que generar los cuerpos."
-                                ), PAL["warning"], "  APLICAR EL CAMBIO  "
-        elif state == "ok" and installed != chosen:
-            text = (f"Tienes «{label.get(installed, installed)}». "
-                    f"Pulsa para poner «{label[chosen]}».")
-            color, btn = PAL["warning"], f"  PONER {label[chosen].upper()}  "
-        elif state == "ok" and physics:
-            text, color, btn = (f"✔ Instalados: «{label.get(installed, installed)}»."
-                                ), PAL["success"], "  REINSTALAR  "
-        elif state == "ok":
-            text, color, btn = "Cuerpos puestos. Faltan las físicas (CBPC).", PAL["warning"], "  INSTALAR FÍSICAS  "
-        elif state == "parcial":
-            text, color, btn = "Te faltan los cuerpos y la ropa del server.", PAL["warning"], "  ACTUALIZAR CUERPOS  "
+        s = self._body_snapshot = status or self._body_status()
+        if not getattr(self, "_bodies_staged", False) and self._wanted_nude is None:
+            self.var_nude.set(s.nude if s.state == "ok" else bool(self._load_nude_pref()))
+            if s.state == "ok" and self._load_nude_pref() not in (None, s.nude):
+                self._save_body_prefs(nude=s.nude)
+            if hasattr(self, "var_style"):
+                self.var_style.set(self._load_style_pref())
+                self.var_men.set(s.men != "no")
+                self.var_obody.set(s.obody != "no")
+        color = PAL["warning"]
+        if self._wanted_nude is not None:
+            text = "Cambio de ropa interior sin aplicar."
+        elif s.state == "ok" and s.physics and not s.missing_files:
+            text = f"✔ Cuerpos, ropa y físicas: instalados («{self._style_name(s.style)}»)"
+            color = PAL["success"]
+        elif s.state == "no":
+            text = "○ Cuerpos y ropa sin instalar"
+            color = PAL["muted"]
         else:
-            size = sum(s.archive_size for s in self.full_manifest.optional_sources()) / 1024 ** 3
-            text, color, btn = (f"Descarga {size:.1f} GB de Nexus e instala cuerpos, ropa y físicas."
-                                ), PAL["muted"], "  INSTALAR CUERPOS  "
+            text = "! Cuerpos, ropa y físicas: instalación incompleta"
         self.lbl_bodies.configure(text=text, fg=color)
-        self.btn_bodies.configure(text=btn)
+        if hasattr(self, "lbl_pending"):
+            self.lbl_cbpc.configure(text="✔ Físicas CBPC instaladas" if s.physics else "○ Faltan las físicas CBPC",
+                                    fg=PAL["success"] if s.physics else PAL["muted"])
+            self._render_bodies()
+            self.btn_bodies.configure(state="normal")
 
     _BODIES_PREFS = _LOG_DIR / "bodies_prefs.json"
 
@@ -1824,15 +1694,8 @@ class LauncherApp:
             json.dumps({**self._body_prefs(), **changes}), encoding="utf-8")
 
     def _load_style_pref(self) -> str:
-        """Estilo elegido; si no ha elegido ninguno, el recomendado."""
-        style = self._body_prefs().get("style")
-        known = isinstance(style, str) and style in self.recipe.styles
-        return style if known else self.recipe.group_style
-
-    def _cmd_style(self) -> None:
-        """Solo guarda la eleccion: se aplica al pulsar el boton de instalar."""
-        self._save_body_prefs(style=self.var_style.get())
-        self._refresh_bodies_box()
+        """Desde la 2.0 hay un solo estilo para todos: el de la receta (Muy variado)."""
+        return self.recipe.group_style
 
     def _cmd_nude(self) -> None:
         """Pone o quita la ropa interior de las mujeres adultas. Solo se ve en este PC."""
@@ -1863,7 +1726,7 @@ class LauncherApp:
             if messagebox.askyesno(
                 "Generar los cuerpos",
                 "Para aplicarlo hay que generar los cuerpos una vez en tu PC (unos minutos), "
-                f"con el estilo elegido: «{label}». Después el cambio será inmediato.\n\n"
+                f"con el estilo «{label}». Después el cambio será inmediato.\n\n"
                 "¿Lo hago ahora?",
                 parent=self.root,
             ):
@@ -1874,26 +1737,29 @@ class LauncherApp:
                 self.var_nude.set(not nude)
             return
 
-        def work() -> None:
-            try:
-                self.journal = bodies.set_nude(self.recipe, self.game_info.data_dir, nude)
-                save()
-                self._toast("✔ Cambiado. Lo verás la próxima vez que abras el juego.")
-                self.root.after(0, self._refresh_status)
-            except Exception as e:
-                log.exception("BODIES: error cambiando el cuerpo de mujer")
-                msg = f"No se ha podido cambiar:\n{e}"
-                self.root.after(0, lambda: (
-                    self.var_nude.set(not nude),
-                    messagebox.showerror("Cuerpos", msg, parent=self.root)))
-        if not self._run_job("cambiar el cuerpo de mujer", work):
+        if not self._run_job("cambiar el cuerpo de mujer", self._do_nude, nude):
             self.var_nude.set(not nude)
+
+    def _do_nude(self, nude: bool) -> None:
+        self._require_closed()
+        self.journal = bodies.set_nude(self.recipe, self.game_info.data_dir, nude)
+        self._save_body_prefs(nude=nude)
 
     # -- Hombres sin ropa interior (capa aparte) --
 
     men: men.MenRecipe | None = None
-    _men_selection: PackManifest | None = None
     _MEN_NEEDS = "textures\\actors\\character\\male\\malehead.dds"   # la cara, del pack
+
+    def _body_manifest(self, choice: BodyChoice | None = None) -> PackManifest:
+        """Cuerpos, ropa y físicas; con TNG, también la piel de la que depende."""
+        sources = list(self.full_manifest.optional_sources())
+        if choice and choice.men:
+            face = next((a for a in self.full_manifest.assets
+                         if a.data_path.lower() == self._MEN_NEEDS), None)
+            src = face and self.full_manifest.source_for(*face.source_key)
+            if src and src not in sources:
+                sources.append(src)
+        return self.full_manifest.subset(sources)
 
     def _men_state(self) -> str:
         if not self.men or not self.game_info:
@@ -1905,7 +1771,7 @@ class LauncherApp:
         if not self._is_together_ready():
             return "Together (pestaña TOGETHER)"
         if self._bodies_state()[0] != "ok":
-            return "los cuerpos, con el botón de este mismo recuadro"
+            return "los cuerpos (APLICAR CAMBIOS en CUERPOS)"
         face = next((a for a in self.manifest.assets
                      if a.data_path.lower() == self._MEN_NEEDS), None)
         try:
@@ -1913,150 +1779,52 @@ class LauncherApp:
                 self.game_info.data_dir / self._MEN_NEEDS).stat().st_size == face.size_bytes
         except OSError:
             ok = False
-        return None if ok else "el mod «Tempered Skins for Males» de la lista"
-
-    def _cmd_men(self) -> None:
-        """Pone o quita el desnudo de los hombres adultos. Solo se ve en este PC."""
-        # Un clic en una casilla a medias la repara en vez de quitarla
-        want = self.var_men.get() or self._men_state() == "parcial"
-        self.var_men.set(not want)      # manda lo que hay en el juego: se cambia al terminar
-        if not self._check_ready():
-            return
-        if is_game_process_running():
-            messagebox.showwarning(
-                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.", parent=self.root)
-            return
-        if not want:
-            self._run_job("quitar el desnudo de hombre", self._do_men, False)
-            return
-        if missing := self._men_missing():
-            messagebox.showinfo(
-                "Hombres sin ropa interior", f"Primero instala {missing}.", parent=self.root)
-            return
-        if men.has_cache(self.men, bodies.installed_style(self.game_info.data_dir) or ""):
-            self._run_job("poner el desnudo de hombre", self._do_men, True)
-            return
-        tool = self.full_manifest.source_for(*self.men.bodyslide_source)
-        size = sum(s.archive_size for s in self.men.sources) / 1024 ** 2
-        if not messagebox.askyesno(
-            "Hombres sin ropa interior",
-            f"La primera vez descarga {len(self.men.sources)} archivos de Nexus ({size:.0f} MB) "
-            "y tarda un par de minutos. Después se pone y se quita al momento.\n\n"
-            "Usa el mod The New Gentleman, que añade un plugin a tu juego. Solo lo ves tú, "
-            "y los niños no cambian.\n\n¿Seguir?", parent=self.root,
-        ):
-            return
-        self._men_selection = self.full_manifest.subset([*self.men.sources, tool])
-        self._cmd_download_and_install(self._men_selection)
+        return None if ok else "el mod «Tempered Skins for Males» (pestaña MODS GRÁFICOS)"
 
     def _men_progress(self, c: int, t: int, text: str) -> None:
         self._set_progress(c, t, text, phase="Hombres sin ropa interior", count=f"{c}%")
 
     def _do_men(self, on: bool, archives: dict | None = None) -> None:
         data = self.game_info.data_dir
-        try:
-            if archives is not None:
-                men.build(self.men, self.recipe, archives, self.game_info.game_dir,
-                          self._men_progress)
-            if on:
-                men.install(self.men, data, bodies.installed_style(data) or "",
-                            self._men_progress)
-                left: list[str] = []
-            else:
-                left = men.remove(self.men, data)
-            self._toast(
-                "✔ Hecho. Lo verás la próxima vez que abras el juego." if not left else
-                f"Quitado, menos {len(left)} archivos que cambió otro programa.", 8000)
-        except GameRunningError:
-            self.root.after(0, lambda: messagebox.showwarning(
-                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.",
-                parent=self.root))
-        except Exception as e:
-            log.exception("HOMBRES: error")
-            msg = f"No se ha podido cambiar:\n{e}"
-            self.root.after(0, lambda: messagebox.showerror(
-                "Hombres sin ropa interior", msg, parent=self.root))
-        finally:
-            self._reset_progress()
-            self.root.after(0, self._refresh_status)
+        self._require_closed()
+        if archives is not None:
+            men.build(self.men, self.recipe, archives, self.game_info.game_dir,
+                      self._men_progress)
+        self._require_closed()
+        if on:
+            men.install(self.men, data, bodies.installed_style(data) or "",
+                        self._men_progress)
+            left: list[str] = []
+        else:
+            left = men.remove(self.men, data)
+        if left:
+            raise RuntimeError(f"No se han quitado {len(left)} archivos que cambió otro programa.")
 
     # -- RaceMenu y OBody (capa aparte) --
 
     obody: obody.ObodyRecipe | None = None
-    _obody_selection: PackManifest | None = None
 
     def _obody_state(self) -> str:
         if not self.obody or not self.game_info:
             return "no"
         return obody.state(self.obody, self.game_info.data_dir)
 
-    def _cmd_obody(self) -> None:
-        """Pone o quita RaceMenu y OBody, con el reparto fijo de cuerpos del server."""
-        # Un clic en una casilla a medias la repara en vez de quitarla
-        want = self.var_obody.get() or self._obody_state() == "parcial"
-        self.var_obody.set(not want)    # manda lo que hay en el juego: se cambia al terminar
-        if not self._check_ready():
-            return
-        if is_game_process_running():
-            messagebox.showwarning(
-                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.", parent=self.root)
-            return
-        if not want:
-            self._run_job("quitar RaceMenu y OBody", self._do_obody, False)
-            return
-        missing = ("Together (pestaña TOGETHER)" if not self._is_together_ready() else
-                   "los cuerpos, con el botón de este mismo recuadro"
-                   if self._bodies_state()[0] != "ok" else None)
-        if missing:
-            messagebox.showinfo(
-                "Cuerpos distintos en cada NPC", f"Primero instala {missing}.", parent=self.root)
-            return
-        if obody.upgrade_cache(self.obody):
-            self._run_job("poner RaceMenu y OBody", self._do_obody, True)
-            return
-        size = sum(s.archive_size for s in self.obody.sources) / 1024 ** 2
-        if not messagebox.askyesno(
-            "Cuerpos distintos en cada NPC",
-            f"La primera vez descarga {len(self.obody.sources)} archivos de Nexus ({size:.0f} MB): "
-            "RaceMenu, OBody NG, SkyUI (el menú de ajustes) y lo que necesitan. Después se pone "
-            "y se quita al momento.\n\n"
-            "Cada NPC adulto tendrá su propio tipo de cuerpo, el mismo en todos los PC que lo "
-            "activen. Quien no lo active verá los cuerpos de siempre. Los niños no cambian.\n\n"
-            "Antes se guarda una copia de tus últimas partidas. Si lo quitas después de jugar "
-            "con él, la partida puede guardar restos de OBody.\n\n¿Seguir?", parent=self.root,
-        ):
-            return
-        self._obody_selection = self.full_manifest.subset(list(self.obody.sources))
-        self._cmd_download_and_install(self._obody_selection)
-
     def _obody_progress(self, c: int, t: int, text: str) -> None:
         self._set_progress(c, t, text, phase="RaceMenu y OBody", count=f"{c}%")
 
     def _do_obody(self, on: bool, archives: dict | None = None) -> None:
         data = self.game_info.data_dir
-        try:
-            if archives is not None:
-                obody.build(self.obody, archives, self.game_info.game_dir, self._obody_progress)
-            if on:
-                obody.install(self.obody, data, self._obody_progress)
-                left: list[str] = []
-            else:
-                left = obody.remove(self.obody, data)
-            self._toast(
-                "✔ Hecho. Lo verás la próxima vez que abras el juego." if not left else
-                f"Quitado, menos {len(left)} archivos que cambió otro programa.", 8000)
-        except GameRunningError:
-            self.root.after(0, lambda: messagebox.showwarning(
-                "Juego abierto", "Cierra Skyrim y Together antes de cambiarlo.",
-                parent=self.root))
-        except Exception as e:
-            log.exception("OBODY: error")
-            msg = f"No se ha podido cambiar:\n{e}"
-            self.root.after(0, lambda: messagebox.showerror(
-                "Cuerpos distintos en cada NPC", msg, parent=self.root))
-        finally:
-            self._reset_progress()
-            self.root.after(0, self._refresh_status)
+        self._require_closed()
+        if archives is not None:
+            obody.build(self.obody, archives, self.game_info.game_dir, self._obody_progress)
+        self._require_closed()
+        if on:
+            obody.install(self.obody, data, self._obody_progress)
+            left: list[str] = []
+        else:
+            left = obody.remove(self.obody, data)
+        if left:
+            raise RuntimeError(f"No se han quitado {len(left)} archivos que cambió otro programa.")
 
     # -- Capas encima del pack --
 
@@ -2114,26 +1882,82 @@ class LauncherApp:
             self.root.after(0, self._refresh_status)
 
     def _cmd_bodies(self) -> None:
-        if not self._check_ready():
+        if not self._check_ready() or self._job:
             return
-        if self._game_runtime_folder() is None:
-            messagebox.showwarning(
-                "Cuerpos y físicas",
-                "Primero instala Together (pestaña TOGETHER): las físicas necesitan SKSE.",
-                parent=self.root,
-            )
+        choice = self._body_choice()
+        reinstall = not self._body_changes(self._body_snapshot, choice)
+        self._run_job("aplicar cambios de cuerpos", self._apply_bodies, choice, reinstall)
+
+    def _apply_bodies(self, choice: BodyChoice, reinstall: bool = False) -> None:
+        self._require_closed()
+        self._install_body_base(choice, reinstall)
+        self._apply_body_options(choice)
+        self._toast("✔ Cambios aplicados. Los verás al abrir el juego.")
+
+    def _install_body_base(self, choice: BodyChoice, reinstall: bool = False) -> None:
+        optional = self._body_manifest(choice)
+        pending = self._pending_selection(optional, choice=choice)
+        if not pending.sources and not reinstall:
             return
-        for m in self._body_mods:
-            self._mod_vars[m].set(True)
-        self._update_selected_count()
-        self._cmd_download_and_install(
-            self.full_manifest.subset(self.full_manifest.optional_sources())
-        )
+        if not self._game_runtime_folder():
+            raise RuntimeError("Instala Together en la pestaña TOGETHER. Las físicas necesitan SKSE.")
+        # Una reinstalación explícita reutiliza archivos locales. Nunca pide a
+        # Nexus que vuelva a descargar un conjunto que ya está bien instalado.
+        local = not pending.sources
+        if local:
+            pending = self._pending_selection(optional, choice=choice, regenerate=True)
+        found = self._get_archives(pending, local_only=local)
+        if self._split_complete(pending, found)[1]:
+            if local:
+                raise CancelledError("Todo está instalado. No necesitas descargar nada.")
+            raise RuntimeError("Faltan descargas de cuerpos. Pulsa APLICAR CAMBIOS para reintentarlo.")
+        self._install_selection(pending, found, style=choice.style)
+        if self._pending_selection(optional, choice=choice).sources:
+            raise RuntimeError("La instalación de cuerpos ha quedado incompleta. Revisa CUERPOS.")
+        self._save_body_prefs(style=choice.style)
+
+    def _apply_body_options(self, choice: BodyChoice) -> None:
+        data = self.game_info.data_dir
+        if self._obody_state() != "no" and not choice.obody:
+            self._do_obody(False)
+        if self._men_state() != "no" and not choice.men:
+            self._do_men(False)
+        if bodies.is_nude(self.recipe, data) != choice.nude:
+            self._do_nude(choice.nude)
+        if choice.men and self._men_state() != "ok":
+            if missing := self._men_missing():
+                raise RuntimeError(f"Para activar TNG, instala primero {missing}.")
+            archives = None
+            if not men.has_cache(self.men, choice.style):
+                tool = self.full_manifest.source_for(*self.men.bodyslide_source)
+                archives = self._layer_archives([*self.men.sources, tool])
+            self._do_men(True, archives)
+        if choice.obody and self._obody_state() != "ok":
+            if not self._is_together_ready() or self._bodies_state()[0] != "ok":
+                raise RuntimeError("Para activar OBody, instala primero Together y los cuerpos.")
+            if not self._ask("RaceMenu y OBody",
+                             "Se guardará una copia de tus últimas partidas. Si desactivas OBody "
+                             "después de jugar, la partida puede conservar restos del mod.\n\n"
+                             "¿Activar RaceMenu y OBody para los NPC adultos?"):
+                raise CancelledError()
+            archives = None if obody.upgrade_cache(self.obody) else self._layer_archives(self.obody.sources)
+            self._do_obody(True, archives)
+        if self._body_changes(self._body_status(), choice):
+            raise RuntimeError("Quedan cambios sin aplicar. Revisa la pestaña CUERPOS.")
+        self._save_body_prefs(style=choice.style, nude=choice.nude)
+
+    def _layer_archives(self, sources) -> dict:
+        selection = self.full_manifest.subset(list(sources))
+        found = self._get_archives(selection)
+        if self._split_complete(selection, found)[1]:
+            raise RuntimeError("Faltan descargas. Pulsa APLICAR CAMBIOS para reintentarlo.")
+        return found
 
     def _update_selected_count(self) -> None:
         n = sum(1 for v in self._mod_vars.values() if v.get())
         total = len(self._mod_vars)
         self.lbl_selected.configure(text=f"{n}/{total} seleccionados")
+        self._build_status_display()
 
     def _cmd_select_all(self) -> None:
         for v in self._mod_vars.values():
@@ -2214,163 +2038,223 @@ class LauncherApp:
         for url in urls:
             self._open_url(url)
 
-    def _cmd_download_and_install(self, selection: PackManifest | None = None) -> None:
-        log.info("MODS: boton DESCARGAR E INSTALAR pulsado")
-        if getattr(self, "_operation_running", False):
-            log.info("MODS: operacion ya en marcha, ignorando")
-            return
-        if getattr(self, "_download_queue", None) and self._download_queue.state.name == "DOWNLOADING":
-            self._download_queue.cancel()
-            self._restore_download_button()
-            self._reset_progress()
-            return
+    def _pending_selection(self, selection: PackManifest, *, choice: BodyChoice | None = None,
+                           regenerate: bool = False) -> PackManifest:
+        """Comprueba Data antes de buscar archivos. Las capas tienen sus propias recetas."""
+        data = self.game_info.data_dir
+        layers = self._layer_paths()
+        base = selection.core()
+        needed = pending_sources(self._keep_bodies(base, quick=True), data,
+                                 ignored_paths=layers,
+                                 required=getattr(self, "_damaged_sources", ())) if base.sources else []
+        optional = selection.optional_sources()
+        if optional:
+            required = set()
+            style = choice.style if choice else self._load_style_pref()
+            needs_cache = (choice and choice.nude != bodies.is_nude(self.recipe, data)
+                           and not bodies.has_cache(self.recipe, style))
+            if (regenerate or self._bodies_state()[0] != "ok"
+                    or bodies.installed_style(data) != style or needs_cache):
+                # BodySlide necesita los árboles completos, incluso si hay mallas en Data.
+                required.update((t["nexus_mod_id"], t["nexus_file_id"])
+                                for t in self.recipe.tool_trees)
+            cbpc = CBPC
+            if not self._check_component(cbpc):
+                required.update((s.nexus_mod_id, s.nexus_file_id)
+                                for s in optional if s.nexus_mod_id == 21224)
+            needed.extend(pending_sources(selection.subset(optional), data,
+                                          ignored_paths=layers.union(self.recipe.files),
+                                          required=required))
+        return selection.subset(needed)
+
+    def _cmd_download_and_install(self, selection: PackManifest | None = None,
+                                  *, local_only: bool = False) -> None:
         if not self._check_ready():
             return
         selection = selection or self._get_selected_manifest()
         if not selection:
             self._toast("No hay mods seleccionados.")
             return
-        selected = selection.sources
-        self._current_selection = selection
-        self._operation_running = True
-        self.btn_download_install.configure(
-            state="disabled", disabledforeground=PAL["bg"], text="  VERIFICANDO…  "
-        )
-        self._set_progress(0, 1, "Buscando archivos ya descargados…",
-                           phase="Preparando descarga", count=f"0/{len(selected)} mods")
+        self._run_job("instalar mods gráficos", self._install_graphics, selection, local_only)
 
-        search_folders = []
-        seen = set()
-        for f in [self.downloads_path, self._pack_dir, Path.home() / "Downloads"]:
-            key = str(f).lower()
-            if key not in seen and f.is_dir():
-                seen.add(key)
-                search_folders.append(f)
+    def _install_graphics(self, selection: PackManifest, local_only: bool = False,
+                          *, automatic: bool = False) -> None:
+        self._require_closed()
+        self._set_progress(0, 1, "Comprobando lo que ya tienes instalado…",
+                           phase="Preparando instalación")
+        pending = self._pending_selection(selection)
+        if not pending.sources:
+            if not automatic:
+                self._toast("Todo está instalado. No necesitas descargar nada.")
+            return
+        found = self._get_archives(pending, local_only=local_only)
+        ready, missing = self._split_complete(pending, found)
+        if missing and (automatic or not ready):
+            names = "\n".join(f"  · {s.label}" for s in missing[:8])
+            raise RuntimeError(f"Faltan {len(missing)} descargas. Pulsa DESCARGAR en "
+                               f"Opciones avanzadas para reintentarlo.\n{names}")
+        if not automatic:
+            count = len({s.nexus_mod_id for s in ready})
+            note = f"Faltan {len(missing)} descargas. Se omitirán los mods incompletos.\n" if missing else ""
+            if not self._ask("Confirmar instalación", f"{note}¿Instalar ahora {count} mods gráficos?"):
+                raise CancelledError()
+        self._install_selection(pending.subset(ready), found)
+        self._damaged_sources.difference_update((s.nexus_mod_id, s.nexus_file_id) for s in ready)
+        if not automatic:
+            self._toast("✔ Mods gráficos instalados.")
 
-        total_sources = len(selected)
+    def _install_selection(self, selection: PackManifest, found: dict, *, style=None) -> None:
+        """Las capas tienen que haberse repuesto antes de avanzar al siguiente paso."""
+        self._require_closed()
+        self._cancelled = False
+        installed = False
 
-        def scan_and_queue():
+        def install() -> None:
+            nonlocal installed
+            installed = self._do_install(selection, found, style=style)
+
+        self._with_layers(install)
+        if not installed:
+            raise CancelledError("Se ha detenido la instalación.")
+
+    def _with_layers(self, fn: Callable, *args: object) -> None:
+        self._require_closed()
+        layers = self._layers()
+        self._layered(True, fn, *args)
+        if any(state() != "ok" for _, state, _, _ in layers):
+            self._bodies_staged = True
+            raise RuntimeError("No se han podido restaurar todas las capas. Revisa CUERPOS.")
+
+    def _on_ui(self, fn: Callable, *args, **kwargs):
+        """Un trabajador puede esperar una respuesta sin bloquear el hilo de tkinter."""
+        result = Future()
+
+        def call() -> None:
             try:
-                checked = 0
-                def progress(_, count):
-                    nonlocal checked
-                    checked += 1
-                    self.root.after(0, lambda c=checked, t=count * len(search_folders):
-                        self._set_progress(c, t, f"Verificando archivo {c} de {t}…",
-                                           phase="Escaneando descargas previas",
-                                           count=f"0/{total_sources} mods"))
-                unverified: set[tuple[int, int]] = set()
-                found = scan_multiple_folders(search_folders, selection, progress_cb=progress, unverified=unverified)
-                self._unverified_archives = unverified
-                self.root.after(0, self._finish_download_scan, selection, found)
+                result.set_result(fn(*args, **kwargs))
             except Exception as error:
-                self.root.after(0, self._download_scan_failed, str(error))
+                result.set_exception(error)
 
-        self._run_threaded(scan_and_queue)
+        self.root.after(0, call)
+        return result.result()
 
-    def _restore_download_button(self) -> None:
-        self._operation_running = False
-        self.btn_download_install.configure(state="normal", text="  DESCARGAR  ")
+    def _ask(self, title: str, message: str) -> bool:
+        return self._on_ui(messagebox.askyesno, title, message, parent=self.root)
 
-    def _finish_download_scan(self, selection, found) -> None:
-        self._restore_download_button()
-        try:
-            self._start_download_queue(selection, found)
-        except Exception as error:
-            self._download_scan_failed(str(error))
+    @staticmethod
+    def _require_closed() -> None:
+        if is_game_process_running():
+            raise GameRunningError("Cierra Skyrim y Together antes de continuar.")
 
-    def _download_scan_failed(self, error: str) -> None:
-        self._restore_download_button()
-        self._reset_progress()
-        self._toast(f"Error: {error}", 6000)
+    def _get_archives(self, selection: PackManifest, *, local_only: bool = False) -> dict:
+        """Busca solo lo pendiente. La tarea sigue reservada hasta que termine Nexus."""
+        folders = self._search_folders()
+        checked = 0
 
-    def _start_download_queue(self, selection, found: dict) -> None:
-        log.info(f"MODS: scan completo, {len(found)} archivos encontrados")
+        def progress(_, count):
+            nonlocal checked
+            checked += 1
+            total = count * len(folders)
+            self._set_progress(checked, total, f"Verificando archivo {checked} de {total}…",
+                               phase="Buscando descargas previas")
+
+        self._unverified_archives = set()
+        found = scan_multiple_folders(folders, selection, progress_cb=progress,
+                                      unverified=self._unverified_archives)
+        missing = self._split_complete(selection, found)[1]
+        if missing and not local_only:
+            self._start_download_queue(missing, found)
         self.archives.update(found)
-        selected = selection.sources
-        missing = [
-            s for s in selected
-            if (s.nexus_mod_id, s.nexus_file_id) not in found
-        ]
+        return found
 
-        if not missing:
-            self._reset_progress()
-            self._all_downloaded(selection, found)
-            return
-
+    def _start_download_queue(self, missing: list, found: dict) -> None:
         total_mb = sum(s.archive_size for s in missing) / 1024 / 1024
-        names = "\n".join(f"  - {s.label}" for s in missing[:6])
-        extra = f"\n  ... y {len(missing) - 6} mas" if len(missing) > 6 else ""
-
-        ok = messagebox.askyesno(
+        names = "\n".join(f"  · {s.label}" for s in missing[:6])
+        extra = f"\n  … y {len(missing) - 6} más" if len(missing) > 6 else ""
+        if not self._ask(
             "Descargar desde Nexus",
-            f"Tienes {len(found)} de {len(selected)} mods.\n"
-            f"Faltan {len(missing)} ({total_mb:.0f} MB):\n{names}{extra}\n\n"
-            "El launcher abrira un navegador y descargara cada mod\n"
-            "automaticamente (pulsa «Slow Download» por ti).\n\n"
-            "Si es tu primera vez, te pedira iniciar sesion en Nexus.\n\n"
-            f"Carpeta de descargas: {self.downloads_path}\n\n"
-            "¿Comenzar descarga?",
-            parent=self.root,
+            f"Faltan {len(missing)} archivos ({total_mb:.0f} MB):\n{names}{extra}\n\n"
+            "El launcher abrirá Nexus. Usa tu cuenta gratuita e inicia sesión si te lo pide. "
+            "Si aparece un captcha, resuélvelo en el navegador.\n\n"
+            f"Carpeta de descargas: {self.downloads_path}\n\n¿Comenzar la descarga?",
+        ):
+            raise CancelledError()
+        tracker = DownloadTracker(Path.home() / ".skyrim_together_downloads.json")
+        done = threading.Event()
+
+        def ready(src, path):
+            found[(src.nexus_mod_id, src.nexus_file_id)] = path
+            log.info("Descargado: %s", src.label)
+
+        queue = NexusDownloadQueue(
+            sources=missing, download_folder=self.downloads_path, tracker=tracker,
+            on_progress=self._on_download_progress, on_file_ready=ready,
+            on_done=lambda *_: done.set(), on_login_needed=self._ask_nexus_login,
+            extra_watch_folders=self._search_folders(),
         )
-        if not ok:
-            self._reset_progress()
+        self._download_queue = queue
+        self._on_ui(self._show_download_controls, True)
+        try:
+            queue.start()
+            while not done.wait(1):
+                # Si el navegador falla antes de on_done no dejes la tarea colgada.
+                if queue._thread and not queue._thread.is_alive() and not done.is_set():
+                    raise RuntimeError("La cola de Nexus se ha interrumpido.")
+            if queue.state.name == "CANCELLED" or queue._cancelled:
+                raise CancelledError("Descarga cancelada.")
+        finally:
+            self._download_queue = None
+            self._on_ui(self._show_download_controls, False)
+        for src in missing:
+            key = (src.nexus_mod_id, src.nexus_file_id)
+            if key not in found:
+                path = tracker.verified_path(src) if not src.optional else None
+                for folder in self._search_folders():
+                    if path:
+                        break
+                    path = watch_download_folder(folder, src, accept_by_name=True)
+                if path:
+                    found[key] = path
+
+    def _show_download_controls(self, show: bool) -> None:
+        if show:
+            self.btn_cancel_download.pack(side="right", padx=10)
+            self.btn_pause_download.configure(text="PAUSAR")
+            self.btn_pause_download.pack(side="right")
+        else:
+            self.btn_cancel_download.pack_forget()
+            self.btn_pause_download.pack_forget()
+
+    def _toggle_download_pause(self) -> None:
+        queue = self._download_queue
+        if not queue:
             return
-
-        tracker_path = Path.home() / ".skyrim_together_downloads.json"
-        tracker = DownloadTracker(tracker_path)
-        for src_key, path in found.items():
-            for s in selected:
-                if (s.nexus_mod_id, s.nexus_file_id) == src_key:
-                    tracker.mark_verified(s, path)
-                    break
-
-        extra_folders = []
-        for f in [Path.home() / "Downloads", self._pack_dir]:
-            if f.is_dir() and str(f).lower() != str(self.downloads_path).lower():
-                extra_folders.append(f)
-
-        self._download_queue = NexusDownloadQueue(
-            sources=missing,
-            download_folder=self.downloads_path,
-            tracker=tracker,
-            on_progress=lambda p: self.root.after(0, self._on_download_progress, p),
-            on_file_ready=lambda src, path: self.root.after(
-                0, self._on_file_downloaded, src, path
-            ),
-            on_done=lambda ok_list, fail_list: self.root.after(
-                0, self._on_downloads_done, selection, found, ok_list, fail_list
-            ),
-            on_login_needed=self._ask_nexus_login,
-            extra_watch_folders=extra_folders,
-        )
-
-        self.btn_download_install.configure(text="  CANCELAR DESCARGA  ")
-        self._download_queue.start()
+        if self.btn_pause_download.cget("text") == "PAUSAR":
+            queue.pause()
+            self.btn_pause_download.configure(text="CONTINUAR")
+        else:
+            queue.resume()
+            self.btn_pause_download.configure(text="PAUSAR")
 
     def _ask_nexus_login(self) -> bool:
-        import threading
-        result = [False]
-        event = threading.Event()
-
-        def _ask():
-            self.root.lift()
-            self.root.focus_force()
-            r = messagebox.askyesno(
-                "Iniciar sesion en Nexus",
-                "Se ha abierto un navegador con Nexus Mods.\n\n"
-                "1. Inicia sesion en Nexus en ese navegador\n"
-                "2. Vuelve aqui y pulsa «Si»\n\n"
-                "Las descargas automaticas comenzaran despues.\n\n"
-                "¿Ya has iniciado sesion?",
-                parent=self.root,
-            )
-            result[0] = r
-            event.set()
-
-        self.root.after(0, _ask)
-        event.wait()
-        return result[0]
+        def prompt() -> bool:
+            dialog = tk.Toplevel(self.root)
+            dialog.title("Descarga en pausa")
+            dialog.transient(self.root)
+            dialog.configure(bg=PAL["panel"])
+            accepted = tk.BooleanVar(value=False)
+            tk.Label(dialog, text="Inicia sesión en Nexus y resuelve el captcha si aparece.\n"
+                     "Después vuelve aquí y pulsa CONTINUAR.", justify="left",
+                     bg=PAL["panel"], fg=PAL["text"], font=(F_UI, 10)).pack(padx=18, pady=14)
+            tk.Button(dialog, text="CONTINUAR", bg=PAL["accent"], fg=PAL["bg"],
+                      command=lambda: (accepted.set(True), dialog.destroy())).pack(pady=(0, 12))
+            dialog.grab_set()
+            self.root.wait_window(dialog)
+            return accepted.get()
+        answer = self._on_ui(prompt)
+        if not answer:
+            self._download_queue.cancel()
+        return answer
 
     def _on_download_progress(self, progress) -> None:
         idx = progress.current_index
@@ -2387,43 +2271,6 @@ class LauncherApp:
             phase=phase, count=count,
         )
 
-    def _on_file_downloaded(self, source, path: Path) -> None:
-        self.archives[(source.nexus_mod_id, source.nexus_file_id)] = path
-        self._log(f"Descargado y verificado: {source.label}")
-
-    def _on_downloads_done(self, selection, found, completed, failed) -> None:
-        self.btn_download_install.configure(text="  DESCARGAR  ")
-        self._reset_progress()
-
-        def locate() -> None:
-            self._set_progress(0, 1, "Comprobando las descargas…", phase="Preparando instalación")
-            for src in list(completed) + list(failed):
-                key = (src.nexus_mod_id, src.nexus_file_id)
-                for d in self._search_folders():
-                    if key in found:
-                        break
-                    path = watch_download_folder(d, src, accept_by_name=True)
-                    if path:
-                        found[key] = path
-            still = [s for s in failed if (s.nexus_mod_id, s.nexus_file_id) not in found]
-            self._reset_progress()
-            self.root.after(0, self._finish_downloads, selection, found, still)
-        self._run_threaded(locate)
-
-    def _finish_downloads(self, selection, found: dict, failed: list) -> None:
-        if failed:
-            names = "\n".join(f"  - {s.label}" for s in failed)
-            ok = messagebox.askyesno(
-                "Descargas incompletas",
-                f"No se pudieron descargar {len(failed)} archivos:\n{names}\n\n"
-                f"¿Instalar los {len(found)} archivos disponibles de todos modos?",
-                parent=self.root,
-            )
-            if not ok:
-                return
-
-        self._all_downloaded(selection, found)
-
     def _split_complete(self, selection, found: dict) -> tuple[list, list]:
         """(archivos de mods completos, archivos que faltan). Un mod con dos archivos
         o el conjunto de cuerpos no se instala a medias."""
@@ -2434,90 +2281,9 @@ class LauncherApp:
         broken = {group(s) for s in missing}
         return [s for s in selection.sources if group(s) not in broken], missing
 
-    def _all_downloaded(self, selection, found: dict) -> None:
-        if selection is self._obody_selection:
-            if any((s.nexus_mod_id, s.nexus_file_id) not in found for s in selection.sources):
-                messagebox.showwarning(
-                    "Faltan descargas", "No se ha descargado todo. Vuelve a marcar la casilla "
-                    "para reintentarlo.", parent=self.root)
-                return
-            self._run_job("poner RaceMenu y OBody", self._do_obody, True, found)
-            return
-        if selection is self._men_selection:
-            if any((s.nexus_mod_id, s.nexus_file_id) not in found for s in selection.sources):
-                messagebox.showwarning(
-                    "Faltan descargas", "No se ha descargado todo. Vuelve a marcar la casilla "
-                    "para reintentarlo.", parent=self.root)
-                return
-            self._run_job("poner el desnudo de hombre", self._do_men, True, found)
-            return
-        ready, missing = self._split_complete(selection, found)
-        log.info(f"MODS: {len(ready)} archivos listos, faltan {[s.archive for s in missing]}")
-        names = "\n".join(f"  · {s.label}" for s in missing[:10])
-        if len(missing) > 10:
-            names += f"\n  … y {len(missing) - 10} más"
-        if not ready:
-            messagebox.showwarning(
-                "Faltan descargas",
-                f"No se puede instalar todavía. Falta descargar:\n{names}\n\n"
-                "Pulsa DESCARGAR, o usa el enlace «Nexus» de cada mod.",
-                parent=self.root,
-            )
-            return
-        if is_game_process_running():
-            messagebox.showwarning(
-                "Juego abierto", "Cierra Skyrim y Together antes de instalar.", parent=self.root,
-            )
-            return
-
-        n_mods = len({s.nexus_mod_id for s in ready})
-        text = f"Listos para instalar: {n_mods} mods.\n"
-        if missing:
-            text += ("\nNO se instalarán los que tienen algo sin descargar. "
-                     f"Falta:\n{names}\n")
-        if any(s.tool for s in ready):
-            text += ("\nSe generarán en tu PC los cuerpos y la ropa del server. "
-                     "BodySlide se abrirá solo unos segundos: no lo cierres.\n")
-        if not messagebox.askyesno(
-            "Confirmar instalación", text + "\n¿Instalar ahora?", parent=self.root,
-        ):
-            return
-        self._cancelled = False
-        self._run_job("instalar mods", self._layered, True, self._do_install,
-                      self.full_manifest.subset(ready), found)
-
     def _cmd_install_mods_only(self) -> None:
-        """Instala los mods ya descargados sin abrir Nexus."""
-        if getattr(self, "_operation_running", False) or not self._check_ready():
-            return
-        selection = self._get_selected_manifest()
-        if not selection:
-            self._toast("Selecciona al menos un mod.", 3000)
-            return
-        self._operation_running = True
-        folders = self._search_folders()
-
-        def scan() -> None:
-            unverified: set[tuple[int, int]] = set()
-            try:
-                found = scan_multiple_folders(
-                    folders, selection, unverified=unverified,
-                    progress_cb=lambda c, t: self._set_progress(
-                        c, t, f"Buscando tus descargas… {c} de {t}", phase="Buscando descargas"),
-                )
-            except Exception as e:
-                log.exception("MODS: error buscando descargas")
-                self.root.after(0, self._download_scan_failed, str(e))
-                return
-            self._unverified_archives = unverified
-            self._reset_progress()
-
-            def done() -> None:
-                self._operation_running = False
-                self._all_downloaded(selection, found)
-            self.root.after(0, done)
-
-        self._run_threaded(scan)
+        """Mismo filtro de Data, sin abrir Nexus."""
+        self._cmd_download_and_install(local_only=True)
 
     def _cmd_install_selected(self) -> None:
         self._cmd_download_and_install()
@@ -2536,19 +2302,55 @@ class LauncherApp:
         btn.bind("<Leave>", lambda _, b=btn, c=fg: b.configure(bg=c))
 
     def _refresh_pack_state(self) -> None:
-        pack_installed = self._detect_pack_installed()
-        if pack_installed:
-            self.lbl_pack_state.configure(
-                text="Archivos detectados · integridad pendiente", fg=PAL["muted"]
-            )
-        elif self.journal:
-            self.lbl_pack_state.configure(
-                text="Hay un registro de instalación · verificar", fg=PAL["warning"]
-            )
+        """El barrido por tamaño se ejecuta fuera de tkinter y descarta lecturas antiguas."""
+        token = self._scan_token = object()
+        self._scan_error = False
+        self._missing_mods = None
+        self._paint_pack_state()
+        self._build_status_display()
+
+        def scan() -> None:
+            status = None
+            try:
+                status = self._body_status() if self.recipe else None
+                pending = self._pending_selection(self.manifest)
+                missing = {s.nexus_mod_id for s in pending.sources}
+            except Exception:
+                log.exception("No se pudo comprobar el pack")
+                missing = None
+            self.root.after(0, finish, missing, status)
+
+        def finish(missing, status=None) -> None:
+            if token is not self._scan_token or self._job:
+                return
+            if status is not None:
+                self._refresh_bodies_box(status)
+            self._missing_mods = missing
+            self._scan_error = missing is None
+            self._paint_pack_state()
+            self._build_status_display()
+            if missing is None:
+                self.lbl_pack_state.configure(text="No se pudo comprobar", fg=PAL["error"])
+
+        if self.game_info and self.manifest:
+            self._run_threaded(scan)
         else:
-            self.lbl_pack_state.configure(
-                text="Pack no instalado", fg=PAL["muted"]
-            )
+            finish(set(self._mod_groups))
+
+    def _paint_pack_state(self) -> None:
+        missing = self._missing_mods
+        total = len(self._mod_groups)
+        count = total - len(missing) if missing is not None else 0
+        self.pack_progress.configure(value=count)
+        if missing is None:
+            self.lbl_pack_state.configure(text="Comprobando los mods…", fg=PAL["muted"])
+        else:
+            mark, color = ("✔", "success") if count == total and total else ("!", "warning")
+            self.lbl_pack_state.configure(text=f"{mark} {count} de {total} mods instalados",
+                                          fg=PAL[color])
+        for mid, label in self._mod_checks.items():
+            ok = missing is not None and mid not in missing
+            label.configure(text="✔" if ok else "○", fg=PAL["success" if ok else "muted"])
 
     # ---------------------------------------------------------
     # Musica de fondo
@@ -2588,11 +2390,11 @@ class LauncherApp:
     def _build_music_controls(self) -> None:
         mf = tk.Frame(self.canvas, bg=PAL["bg"])
         self._music_win = self.canvas.create_window(
-            1280, 720, anchor="se", window=mf, width=180, height=28
+            1272, 712, anchor="se", window=mf, width=180, height=40
         )
 
         self.btn_mute = tk.Label(
-            mf, text="\u2715" if self._music_muted else "\u266B", font=(F_UI, 11),
+            mf, text="\u2715" if self._music_muted else "\u266B", font=(F_UI, 14),
             fg=PAL["muted"] if self._music_muted else PAL["primary"],
             bg=PAL["bg"], cursor="hand2",
         )
@@ -2601,7 +2403,7 @@ class LauncherApp:
 
         self.vol_scale = tk.Scale(
             mf, from_=0, to=100, orient="horizontal",
-            showvalue=False, sliderlength=12, width=10, length=110,
+            showvalue=False, sliderlength=18, width=14, length=120,
             bg=PAL["bg"], fg=PAL["primary"],
             troughcolor=PAL["border"], highlightthickness=0,
             activebackground=PAL["primary"], bd=0,
@@ -2657,6 +2459,13 @@ class LauncherApp:
             fg=PAL["accent"], bg=PAL["bg"], anchor="e",
         )
         self.lbl_progress_count.pack(side="right")
+        self.btn_pause_download = tk.Button(
+            top_row, text="PAUSAR", bg=PAL["bg"], fg=PAL["primary"],
+            font=(F_UI, 8, "bold"), bd=0, cursor="hand2", command=self._toggle_download_pause)
+        self.btn_cancel_download = tk.Button(
+            top_row, text="CANCELAR DESCARGA", bg=PAL["bg"], fg=PAL["warning"],
+            font=(F_UI, 8, "bold"), bd=0, cursor="hand2",
+            command=lambda: self._download_queue and self._download_queue.cancel())
 
         style = ttk.Style()
         style.theme_use("default")
@@ -2668,6 +2477,7 @@ class LauncherApp:
             lightcolor=PAL["primary"],
             darkcolor=PAL["primary"],
         )
+        self.pack_progress.configure(style="SW.Horizontal.TProgressbar")
         self.progress = ttk.Progressbar(
             inner, mode="determinate", style="SW.Horizontal.TProgressbar",
         )
@@ -2697,6 +2507,9 @@ class LauncherApp:
                              "value": None, "text": ""}
         if not text and maximum > 0:
             text = f"{value}/{maximum} ({value * 100 // maximum}%)"
+        if getattr(self, "_step_label", ""):
+            phase = self._step_label
+            count = f"{min(100, value * 100 // max(maximum, 1))} %"
         moved = (value, text) != (old["value"], old["text"])
         self._prog = {
             "value": value, "max": maximum, "text": text or old["text"],
@@ -2727,13 +2540,16 @@ class LauncherApp:
         self.root.after(250, self._progress_tick)
 
     def _reset_progress(self) -> None:
+        if getattr(self, "_step_label", ""):
+            return
         self._prog = None
 
         def _do() -> None:
             if self._prog:
                 return
             self.progress["value"] = 0
-            self.lbl_progress.configure(text="")
+            if time.monotonic() >= self._toast_until:
+                self.lbl_progress.configure(text="")
             self.lbl_progress_phase.configure(text="")
             self.lbl_progress_count.configure(text="")
         self.root.after(0, _do)
@@ -2750,10 +2566,11 @@ class LauncherApp:
         self.root.after(0, _show)
 
     def _refresh_status(self) -> None:
-        self._refresh_bodies_box()
-        self._build_status_display()
+        if self._job:
+            return  # _layered puede haber quitado capas temporalmente.
+        self.together_exe = find_together_exe(self.game_info.game_dir) if self.game_info else None
+        self._refresh_together_list()
         self._refresh_pack_state()
-        self._update_play_button()
 
     def _run_job(self, name: str, fn: Callable, *args: object) -> bool:
         """Ejecuta una tarea que toca archivos. Solo una a la vez: False si hay otra."""
@@ -2766,12 +2583,24 @@ class LauncherApp:
             )
             return False
         self._job = name
+        self._toast_until = 0.0
+
+        def finish() -> None:
+            self._job = None
+            self._reset_progress()
+            self._refresh_status()
 
         def work() -> None:
             try:
                 fn(*args)
+            except CancelledError as error:
+                self._toast(str(error) or "Operación cancelada.")
+            except Exception as error:
+                log.exception("Error al %s", name)
+                self.root.after(0, lambda msg=str(error): messagebox.showwarning(
+                    "Instalación", msg, parent=self.root))
             finally:
-                self._job = None
+                self.root.after(0, finish)
         self._run_threaded(work)
         return True
 
@@ -2791,243 +2620,85 @@ class LauncherApp:
         if self._job:
             self._toast(f"Espera a que termine: {self._job}.")
             return
+        previous = self.game_info
         self._auto_detect()
+        if previous != self.game_info:
+            self._damaged_sources.clear()
         self._detect_pack()
-        cbpc_msg = ""
-        cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
-        if self.game_info and not self._check_component(cbpc) and not is_game_process_running():
-            archive = self._find_cbpc_archive()
-            if archive:
-                err = self._install_cbpc_from_archive(archive)
-                cbpc_msg = " · CBPC instalado" if not err else f" · CBPC: {err}"
-        self._install_cbpc_configs()
-        self._build_status_display()
-        self._update_play_button()
-        if hasattr(self, "together_list_frame"):
-            self._refresh_together_list()
-        parts = []
-        if self.game_info:
-            parts.append(f"Skyrim {self.game_info.exe_version}")
-        if self.together_exe:
-            parts.append("Together OK")
-        if self._detect_pack_installed():
-            parts.append("Pack grafico OK")
-        summary = " · ".join(parts) if parts else "Nada detectado"
-        self._toast(f"Deteccion: {summary}{cbpc_msg}", 5000)
+        self._refresh_status()
 
-    def _show_install_phase(self, text: str, color: str = "") -> None:
-        color = color or PAL["muted"]
-        def _do() -> None:
-            for w in self.install_phase_frame.winfo_children():
-                w.destroy()
-            tk.Label(
-                self.install_phase_frame, text=text,
-                font=(F_UI, 9), fg=color, bg=PAL["panel"],
-                wraplength=440, justify="left",
-            ).pack(anchor="w")
-        self.root.after(0, _do)
-
-    def _cmd_install_base(self) -> None:
-        if self._installing:
+    def _cmd_install_all(self) -> None:
+        if self._job:
+            self._toast(f"Espera a que termine la tarea de {self._job}.")
             return
         if not self.game_info:
-            messagebox.showwarning(
-                "Skyrim", "Detecta Skyrim primero con 'Buscar Skyrim'."
-            )
+            self._cmd_select_game()
+            if not self.game_info:
+                return
+        if not self._check_ready():
             return
-        if not self.manifest:
-            messagebox.showwarning("Pack", "El catálogo v23 no está cargado.")
+        if getattr(self, "_missing_mods", ()) is None and not self._scan_error:
+            self._refresh_bodies_box()
+        if not hasattr(self, "var_style"):
+            self._toast("No se han podido cargar los datos de cuerpos.")
             return
-        if not self._pack_dir.is_dir():
-            messagebox.showwarning(
-                "Pack",
-                "No se encontraron archivos del pack.\n"
-                "Descarga el pack completo desde GitHub.",
-            )
-            return
-
         if is_game_process_running():
-            messagebox.showwarning(
-                "Juego abierto", "Cierra Skyrim y Together antes de instalar."
-            )
+            messagebox.showwarning("Juego abierto", "Cierra Skyrim y Together antes de continuar.",
+                                   parent=self.root)
             return
+        if not self._is_together_ready() or not self._has_but_better():
+            note = ("Si tenías But Better y ha desaparecido, revisa antes el historial del antivirus.\n\n"
+                    if self._is_together_ready() else "")
+            if not messagebox.askyesno(
+                "Instalar Together", f"{note}Se instalarán los componentes que faltan en "
+                f"{self.game_info.game_dir}. Después se aplicará tu selección de gráficos y cuerpos."
+                "\n\n¿Continuar?", parent=self.root,
+            ):
+                return
+        self._run_job("completar la instalación", self._do_install_all,
+                      self._body_choice(), self._get_selected_manifest())
 
-        ok = messagebox.askyesno(
-            "Instalar",
-            f"Se instalarán los mods gráficos.\n\n"
-            f"Destino: {self.game_info.data_dir}\n"
-            f"Archivos: {self.manifest.asset_count} texturas\n\n"
-            "¿Continuar?",
-        )
-        if not ok:
+    def _install_together_step(self) -> None:
+        if not self._is_together_ready():
+            self._do_tbb_install(automatic=True)
+        elif not self._has_but_better():
+            self._update_but_better(self.game_info.data_dir, may_install=True)
+        if not self._is_together_ready() or not self._has_but_better():
+            raise RuntimeError("Together ha quedado incompleto. Revisa la pestaña TOGETHER.")
+
+    def _do_install_all(self, choice: BodyChoice, selection: PackManifest | None) -> None:
+        """Un solo trabajador reserva todas las fases, incluidas las pausas de Nexus."""
+        self._require_closed()
+        self._set_progress(0, 1, "Revisando los archivos de Skyrim…", phase="Preparando la instalación")
+        steps = []
+        if not self._is_together_ready() or not self._has_but_better():
+            steps.append(("Instalando Together", self._install_together_step))
+        if selection and self._pending_selection(selection).sources:
+            steps.append(("Instalando mods gráficos",
+                          lambda: self._install_graphics(selection, automatic=True)))
+        optional = self._body_manifest(choice)
+        if self._pending_selection(optional, choice=choice).sources:
+            steps.append(("Instalando cuerpos, ropa y físicas", lambda: self._install_body_base(choice)))
+        status = self._body_status()
+        if (status.nude != choice.nude or status.men != ("ok" if choice.men else "no")
+                or status.obody != ("ok" if choice.obody else "no")):
+            steps.append(("Aplicando opciones de cuerpos", lambda: self._apply_body_options(choice)))
+        if not steps:
+            self._toast("Todo está instalado. No necesitas descargar nada.")
             return
-
-        if self._run_job("instalar mods", self._layered, True, self._do_install_base):
-            self._installing = True
-            self.btn_instalar.configure(state="disabled", text=" INSTALANDO... ")
-
-    def _do_install_base(self) -> None:
         try:
-            # Fase 1: Validar archivos del pack
-            self._show_install_phase("Fase 1/3 · Validando archivos...", PAL["primary"])
-            self._set_progress(0, 1, "Buscando archivos del pack...")
-            unverified_base: set[tuple[int, int]] = set()
-            found = scan_downloads(
-                self._pack_dir, self.manifest,
-                progress_cb=lambda c, t: self._set_progress(
-                    c, t, f"Validando: {c}/{t}"
-                ),
-                unverified=unverified_base,
-            )
-            self.archives.update(found)
-
-            missing = [
-                s for s in self.manifest.sources
-                if (s.nexus_mod_id, s.nexus_file_id) not in found
-            ]
-            while missing:
-                names = "\n".join(f"  · {s.archive}" for s in missing[:10])
-                extra = f"\n  ... y {len(missing) - 10} más" if len(missing) > 10 else ""
-                self._show_install_phase(
-                    f"Faltan {len(missing)} archivos en el pack.",
-                    PAL["warning"],
-                )
-                result = [None]
-                def _ask_missing():
-                    r = messagebox.askyesno(
-                        "Archivos no encontrados",
-                        f"Faltan {len(missing)} archivo(s):\n{names}{extra}\n\n"
-                        "¿Quieres buscarlos manualmente?\n"
-                        "(Selecciona los .7z/.zip/.rar que falten)",
-                    )
-                    result[0] = r
-                self.root.after(0, _ask_missing)
-                while result[0] is None:
-                    time.sleep(0.05)
-                if not result[0]:
-                    return
-
-                selected = [None]
-                def _browse():
-                    files = filedialog.askopenfilenames(
-                        title="Selecciona los archivos que faltan",
-                        filetypes=[
-                            ("Archivos comprimidos", "*.7z *.zip *.rar"),
-                            ("Todos", "*.*"),
-                        ],
-                    )
-                    selected[0] = files if files else ()
-                self.root.after(0, _browse)
-                while selected[0] is None:
-                    time.sleep(0.05)
-                if not selected[0]:
-                    return
-
-                missing_by_name = {s.archive.lower(): s for s in missing}
-                missing_by_hash = {s.archive_sha256.upper(): s for s in missing}
-                for fpath in selected[0]:
-                    p = Path(fpath)
-                    src = missing_by_name.get(p.name.lower())
-                    if src:
-                        key = (src.nexus_mod_id, src.nexus_file_id)
-                        found[key] = p
-                        continue
-                    try:
-                        h = sha256_file(p).upper()
-                        src = missing_by_hash.get(h)
-                        if src:
-                            found[(src.nexus_mod_id, src.nexus_file_id)] = p
-                    except Exception:
-                        pass
-
-                self.archives.update(found)
-                missing = [
-                    s for s in self.manifest.sources
-                    if (s.nexus_mod_id, s.nexus_file_id) not in found
-                ]
-
-            self._show_install_phase(
-                f"Fase 1/3 · ✔ {len(found)} archivos OK", PAL["success"]
-            )
-
-            # Fase 2: Instalar mods gráficos
-            self._show_install_phase("Fase 2/3 · Instalando mods gráficos...", PAL["primary"])
-            staging = self.game_info.game_dir / LAUNCHER_DIR / "staging"
-            staging.mkdir(parents=True, exist_ok=True)
-
-            journal, errors = install_pack(
-                self.manifest, self.game_info.data_dir,
-                found, staging,
-                progress_cb=lambda f, c, t: self._set_progress(
-                    c, t, f, phase="Instalando mods gráficos", count=f"{c * 100 // max(t, 1)}%",
-                ),
-                cancel_check=lambda: self._cancelled,
-                unverified=unverified_base if unverified_base else None,
-            )
-            self.journal = journal
-
-            if errors:
-                self._show_install_phase(
-                    f"Fase 2/3 · {len(errors)} errores",
-                    PAL["warning"],
-                )
-            else:
-                self._show_install_phase(
-                    f"Fase 2/3 · ✔ {self.manifest.asset_count} archivos instalados",
-                    PAL["success"],
-                )
-
-            # Fase 3: Verificar
-            self._show_install_phase("Fase 3/3 · Verificando...", PAL["primary"])
-            result = verify_pack(
-                self._verify_manifest(), self.game_info.data_dir,
-                progress_cb=lambda c, t: self._set_progress(
-                    c, t, f"Verificando: {c}/{t}"
-                ),
-            )
-
-            if result.is_clean:
-                self._show_install_phase(
-                    "✔ Instalación completa · Todos los archivos verificados",
-                    PAL["success"],
-                )
-                self.root.after(0, lambda: messagebox.showinfo(
-                    "Instalación completa",
-                    f"Se instalaron {self.manifest.asset_count} archivos gráficos.\n"
-                    "Verificación OK.\n\n"
-                    "Pulsa JUGAR para abrir Together.",
-                ))
-            else:
-                n_bad = len(result.missing) + len(result.corrupted)
-                self._show_install_phase(
-                    f"Instalado con {n_bad} archivos pendientes · Reparar en MODS GRÁFICOS",
-                    PAL["warning"],
-                )
-
-        except CancelledError:
-            self._show_install_phase("Instalación cancelada", PAL["warning"])
-        except GameRunningError:
-            self._show_install_phase("Cierra Skyrim para instalar", PAL["error"])
-        except Exception as e:
-            self._show_install_phase(f"Error: {e}", PAL["error"])
+            for i, (name, action) in enumerate(steps, 1):
+                self._require_closed()
+                self._step_label = f"Paso {i} de {len(steps)} · {name}…"
+                self._set_progress(0, 100, name, phase=name, count="0 %")
+                action()
+            if selection and self._pending_selection(selection).sources:
+                raise RuntimeError("Quedan mods gráficos incompletos. Pulsa COMPROBAR GRÁFICOS.")
+            if self._body_changes(self._body_status(), choice):
+                raise RuntimeError("Quedan cambios sin aplicar. Revisa la pestaña CUERPOS.")
+            self._toast("✔ Instalación completada. Ya puedes jugar.")
         finally:
-            staging_dir = self.game_info.game_dir / LAUNCHER_DIR / "staging"
-            if staging_dir.is_dir():
-                shutil.rmtree(str(staging_dir), ignore_errors=True)
-            self._installing = False
-            self._reset_progress()
-            self.root.after(0, self._refresh_status)
-            self.root.after(0, lambda: self.btn_instalar.configure(
-                state="normal", text="   INSTALAR   "
-            ))
-
-    def _cmd_open_pack_dir(self) -> None:
-        """Abre la carpeta del pack en el explorador de archivos."""
-        import os
-        d = self._pack_dir
-        if not d.is_dir():
-            d = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path.cwd()
-        os.startfile(str(d))
+            self._step_label = ""
 
     def _cmd_play(self) -> None:
         if not self.game_info:
@@ -3038,13 +2709,13 @@ class LauncherApp:
         if not self._is_together_ready():
             missing = [
                 c["name"] for c in TOGETHER_COMPONENTS
-                if not self._check_component(c)
+                if not c.get("optional") and not self._check_component(c)
             ]
             messagebox.showwarning(
                 "Componentes faltantes",
                 "Instala estos componentes antes de jugar:\n\n"
                 + "\n".join(f"  - {n}" for n in missing)
-                + "\n\nVe a la pestana TOGETHER para instalarlos.",
+                + "\n\nVe a la pestaña TOGETHER para instalarlos.",
             )
             self._show_page("together")
             return
@@ -3054,8 +2725,8 @@ class LauncherApp:
         if not exe:
             messagebox.showinfo(
                 "Together no encontrado",
-                "No se encontro SkyrimTogether.exe.\n\n"
-                "Ve a la pestana TOGETHER para instalarlo.",
+                "No se encontró SkyrimTogether.exe.\n\n"
+                "Ve a la pestaña TOGETHER para instalarlo.",
             )
             self._show_page("together")
             return
@@ -3082,6 +2753,8 @@ class LauncherApp:
             )
 
     def _cmd_select_game(self) -> None:
+        if self._job:
+            return
         folder = filedialog.askdirectory(
             title="Seleccionar carpeta de Skyrim SE"
         )
@@ -3092,10 +2765,11 @@ class LauncherApp:
             self.game_info = info
             self.together_exe = find_together_exe(info.game_dir)
             self.journal = Journal.load(info.game_dir)
+            self._damaged_sources.clear()
             self._refresh_status()
         else:
             messagebox.showerror(
-                "Error", "No se encontro SkyrimSE.exe en esa carpeta."
+                "Error", "No se encontró SkyrimSE.exe en esa carpeta."
             )
 
     def _cmd_select_downloads(self) -> None:
@@ -3233,13 +2907,14 @@ class LauncherApp:
         self._cancelled = False
         self._run_job("instalar mods", self._layered, True, self._do_install)
 
-    def _do_install(self, selection=None, archives=None) -> None:
+    def _do_install(self, selection=None, archives=None, *, style=None) -> bool:
         manifest = self.manifest if selection is None else selection
         arc = self.archives if archives is None else archives
-        with_bodies = any(s.tool for s in manifest.sources)
+        with_bodies = any(s.tool and s.nexus_mod_id != 21224 for s in manifest.sources)
+        physics = next((s for s in manifest.sources if s.nexus_mod_id == 21224), None)
         bodies_error: str | None = None
         work: Path | None = None
-        style = self._load_style_pref()
+        style = style or self._load_style_pref()
         if with_bodies:
             # Primero se generan: si falla, no se toca nada de los cuerpos en Skyrim
             work, bodies_error = self._build_bodies(arc, style)
@@ -3248,9 +2923,12 @@ class LauncherApp:
                 keep = [a for a in manifest.assets if a.data_path.lower() not in recipe_files]
                 manifest = replace(manifest, assets=keep, asset_count=len(keep))
             else:
-                manifest = manifest.core()
+                raise RuntimeError(bodies_error or "No se han podido generar los cuerpos.")
         if not work:
-            manifest = self._keep_bodies(manifest)
+            base = self._keep_bodies(manifest.core())
+            extra = manifest.subset(manifest.optional_sources())
+            keep = base.assets + [a for a in extra.assets if a.data_path.lower() not in self.recipe.files]
+            manifest = replace(manifest, assets=keep, asset_count=len(keep))
         n = manifest.asset_count
         n_src = len(arc) if isinstance(arc, dict) else 0
         log.info(f"INSTALL: iniciando — {n_src} archivos, {n} assets")
@@ -3271,8 +2949,13 @@ class LauncherApp:
                 unverified=getattr(self, '_unverified_archives', None),
             )
             self.journal = journal
-            if work:
+            if work and not errors:
+                self._require_closed()
                 bodies_error = self._install_bodies(work, arc, style)
+            elif physics and not bodies_error and not errors:
+                self._require_closed()
+                bodies_error = self._install_cbpc_from_archive(
+                    arc[(physics.nexus_mod_id, physics.nexus_file_id)])
             self.root.after(0, self._refresh_status)
             if bodies_error:
                 self.root.after(0, lambda: messagebox.showwarning(
@@ -3289,7 +2972,7 @@ class LauncherApp:
                 pack_dir = str(self._pack_dir)
                 def _show_partial_error():
                     messagebox.showwarning(
-                        "Instalacion parcial",
+                        "Instalación parcial",
                         f"Instalado con {len(errors)} errores:\n{summary}\n\n"
                         f"Los archivos del pack deben estar en:\n{pack_dir}\n\n"
                         "Puedes buscarlos con el boton 'Abrir carpeta mods'\n"
@@ -3297,16 +2980,10 @@ class LauncherApp:
                         parent=self.root,
                     )
                 self.root.after(0, _show_partial_error)
-            elif not (bodies_error and with_bodies):
-                done_msg = f"Pack instalado correctamente ({n} archivos)."
-                if with_bodies:
-                    done_msg = (
-                        f"Cuerpos, ropa y físicas instalados: «{self.recipe.styles[style]['label']}».")
-                self.root.after(0, lambda: messagebox.showinfo(
-                    "Listo",
-                    done_msg,
-                    parent=self.root,
-                ))
+            elif not bodies_error:
+                if not self._step_label and not with_bodies and not physics:
+                    self._toast("✔ Instalación completada.")
+                return True
         except GameRunningError:
             self.root.after(0, lambda: messagebox.showwarning(
                 "Juego abierto", "Cierra Skyrim y Together antes de instalar.", parent=self.root,
@@ -3317,13 +2994,14 @@ class LauncherApp:
             log.exception("INSTALL: error")
             msg = f"{type(e).__name__}: {e}"
             self.root.after(0, lambda: messagebox.showerror(
-                "Error de instalacion", msg, parent=self.root,
+                "Error de instalación", msg, parent=self.root,
             ))
         finally:
             for tmp in (staging, work):
                 if tmp and tmp.is_dir():
                     shutil.rmtree(str(tmp), ignore_errors=True)
             self._reset_progress()
+        return False
 
     def _bodies_progress(self, c: int, t: int, text: str) -> None:
         self._set_progress(c, t, text, phase="Cuerpos y físicas", count=f"{c}%")
@@ -3341,15 +3019,13 @@ class LauncherApp:
 
     def _install_bodies(self, work: Path, archives: dict, style: str) -> str | None:
         """Copia los cuerpos generados e instala las fisicas. Devuelve el error."""
-        nude = self._load_nude_pref() if self._wanted_nude is None else self._wanted_nude
-        if nude is None:
-            nude = bodies.is_nude(self.recipe, self.game_info.data_dir)
+        # Se conserva la ropa actual hasta el paso explícito de opciones.
+        nude = bodies.is_nude(self.recipe, self.game_info.data_dir)
         self.journal, _ = bodies.install(
             self.recipe, work / "out", self.game_info.data_dir, style, self._bodies_progress,
             nude=nude)
-        self._save_body_prefs(nude=nude)
         self._wanted_nude = None
-        cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
+        cbpc = CBPC
         if not self._check_component(cbpc):
             src = next(s for s in self.full_manifest.sources if s.nexus_mod_id == 21224)
             err = self._install_cbpc_from_archive(archives[(src.nexus_mod_id, src.nexus_file_id)])
@@ -3360,113 +3036,68 @@ class LauncherApp:
 
     # -- Pack: verificar --
 
-    def _cmd_verify(self) -> None:
-        if not self._check_ready():
+    def _cmd_verify(self, *, graphics_only: bool = False) -> None:
+        if self._check_ready():
+            self._run_job("comprobar la instalación", self._do_verify, graphics_only)
+
+    def _do_verify(self, graphics_only: bool = False) -> None:
+        self._set_progress(0, 1, "Comprobando los archivos instalados…", phase="Verificando")
+        vr = verify_pack(
+            self._verify_manifest(), self.game_info.data_dir,
+            progress_cb=lambda c, t: self._set_progress(c, t, f"Verificando: {c}/{t}"),
+        )
+        bad = vr.missing + [a for a, _ in vr.corrupted]
+        keys = {a.source_key for a in bad}
+        self._damaged_sources = keys | {a.source_key for a, _ in vr.errors}
+        log.info("VERIFY: ok=%d faltan=%d dañados=%d errores=%d",
+                 len(vr.ok), len(vr.missing), len(vr.corrupted), len(vr.errors))
+        if not self._on_ui(self._show_verify_report, vr, graphics_only):
             return
-        self._run_job("verificar", self._do_verify)
+        self._require_closed()
+        sources = [s for s in self.manifest.sources if (s.nexus_mod_id, s.nexus_file_id) in keys]
+        selection = self.manifest.subset(sources)
+        found = self._get_archives(selection)
+        if self._split_complete(selection, found)[1]:
+            raise RuntimeError("Faltan descargas para reparar los gráficos. Vuelve a intentarlo.")
+        self._require_closed()
+        self._with_layers(self._do_repair, vr, found, self._unverified_archives)
 
-    def _do_verify(self) -> None:
-        """Comprueba Together + pack y muestra que falta, mod a mod."""
-        try:
-            self._set_progress(0, 1, "Verificando archivos instalados…",
-                               phase="Verificando", count="")
-            vr = verify_pack(
-                self._verify_manifest(), self.game_info.data_dir,
-                progress_cb=lambda c, t: self._set_progress(c, t, f"Verificando: {c}/{t}"),
-            )
-            found: dict = {}
-            unverified: set[tuple[int, int]] = set()
-            if not vr.is_clean:
-                self._set_progress(0, 1, "Buscando archivos descargados…")
-                found = scan_multiple_folders(
-                    self._search_folders(), self.manifest, unverified=unverified,
-                )
-            log.info(f"VERIFY: ok={len(vr.ok)} faltan={len(vr.missing)} "
-                     f"danados={len(vr.corrupted)} errores={len(vr.errors)}")
-        except Exception as e:
-            log.exception("VERIFY: error")
-            msg = f"{type(e).__name__}: {e}"
-            self.root.after(0, lambda: messagebox.showerror("Verificar", msg, parent=self.root))
-            self._reset_progress()
-            return
-        self._reset_progress()
-        self.root.after(0, lambda: self._show_verify_report(vr, found, unverified))
-
-    def _show_verify_report(self, vr, found: dict, unverified: set) -> None:
-        lines: list[str] = []
-        comps_bad = [c["name"] for c in TOGETHER_COMPONENTS
-                     if not c.get("optional") and not self._check_component(c)]
-        if comps_bad:
-            lines.append("Together — falta instalar:")
-            lines += [f"  ✖ {n}" for n in comps_bad]
-            lines.append("  → Pestaña TOGETHER: INSTALAR / ACTUALIZAR TOGETHER")
-            lines.append("")
-        cbpc = next(c for c in TOGETHER_COMPONENTS if c.get("local_install"))
-        if not self._check_component(cbpc):
-            lines.append("Opcional: físicas CBPC no instaladas.")
-            lines.append("")
-        if self._men_state() == "parcial":
-            lines += ["Hombres sin ropa interior: quedó a medias.",
-                      "  → Pulsa su casilla una vez para repararlo.", ""]
-        if self._obody_state() == "parcial":
-            lines += ["RaceMenu y OBody: quedó a medias.",
-                      "  → Pulsa su casilla una vez para repararlo.", ""]
-        body_state, n_bodies = self._bodies_state()
-        if body_state == "parcial":
-            lines.append(f"Cuerpos: tienes {n_bodies} de {len(self.recipe.files)} mallas del server.")
-            lines.append("  → Pulsa ACTUALIZAR CUERPOS en la lista de mods.")
-            lines.append("")
-
-        bad_assets = list(vr.missing) + [a for a, _ in vr.corrupted]
-        by_mod: dict[int, int] = {}
-        for a in bad_assets:
-            by_mod[a.nexus_mod_id] = by_mod.get(a.nexus_mod_id, 0) + 1
-        have = {k[0] for k in found}
-        repairable = [m for m in by_mod if m in have]
-        if by_mod:
-            lines.append(f"Mods gráficos — {len(bad_assets)} archivos faltan o están dañados:")
-            for mod_id, n in sorted(by_mod.items(), key=lambda kv: -kv[1])[:14]:
-                state = "descargado, se puede reparar" if mod_id in have else "FALTA DESCARGARLO"
-                lines.append(f"  · {get_mod_info(mod_id).name}: {n} ({state})")
-            if len(by_mod) > 14:
-                lines.append(f"  … y {len(by_mod) - 14} mods más")
-        else:
-            lines.append(f"Mods gráficos: {len(vr.ok)} archivos OK.")
-
+    def _show_verify_report(self, vr, graphics_only: bool = False) -> bool:
+        lines = []
+        if not graphics_only:
+            missing = [c["name"] for c in TOGETHER_COMPONENTS if not self._check_component(c)]
+            if not self._has_but_better():
+                missing.append("But Better")
+            if missing:
+                lines.append("TOGETHER · Falta instalar " + ", ".join(missing) + ".")
+            if hasattr(self, "var_style"):
+                changes = self._body_changes(self._body_status(), self._body_choice())
+                if changes:
+                    lines.append("CUERPOS · Pendiente: " + ", ".join(changes) + ".")
         if vr.errors:
-            lines.append(f"{len(vr.errors)} archivos no se han podido leer.")
-        if not comps_bad and not by_mod and (body_state == "parcial" or vr.errors):
-            messagebox.showwarning("Verificar", "\n".join(lines), parent=self.root)
-            return
-        if not comps_bad and not by_mod:
-            self.lbl_pack_state.configure(text="✔ Verificado OK", fg=PAL["success"])
-            messagebox.showinfo("Verificar", "Todo correcto.\n\n" + "\n".join(lines),
-                                parent=self.root)
-            return
-        if repairable:
-            lines.append("")
-            lines.append(f"¿Reparar ahora {len(repairable)} mods con los archivos descargados?")
-            if messagebox.askyesno("Verificar / Reparar", "\n".join(lines), parent=self.root):
-                self._run_job("reparar mods", self._layered, True, self._do_repair,
-                              vr, found, unverified)
-            return
-        if by_mod:
-            lines.append("")
-            lines.append("Descarga los mods marcados con DESCARGAR y vuelve a pulsar.")
-        messagebox.showwarning("Verificar / Reparar", "\n".join(lines), parent=self.root)
+            lines.append(f"No se han podido leer {len(vr.errors)} archivos.")
+        bad = vr.missing + [a for a, _ in vr.corrupted]
+        if bad:
+            mods = sorted({a.nexus_mod_id for a in bad})
+            lines.append(f"Gráficos: faltan {len(vr.missing)} archivos y hay {len(vr.corrupted)} dañados.")
+            lines.extend(f"  · {get_mod_info(mid).name}" for mid in mods[:10])
+            if len(mods) > 10:
+                lines.append(f"  … y {len(mods) - 10} más")
+            lines.append("\n¿Reparar ahora? Se buscarán las descargas necesarias.")
+            return messagebox.askyesno("Comprobar y reparar", "\n".join(lines), parent=self.root)
+        show = messagebox.showwarning if lines else messagebox.showinfo
+        lines.append(f"Gráficos: {len(vr.ok)} archivos correctos.")
+        show("Resultado de la comprobación", "\n\n".join(lines), parent=self.root)
+        return False
 
     # -- Pack: reparar --
 
     def _do_repair(self, vr, found: dict, unverified: set) -> None:
-        self.archives.update(found)
-        # Solo lo que tiene archivo descargado; lo demas ya se ha avisado
-        vr.missing = [a for a in vr.missing if a.source_key in self.archives]
-        vr.corrupted = [(a, h) for a, h in vr.corrupted if a.source_key in self.archives]
         staging = self.game_info.game_dir / LAUNCHER_DIR / "staging"
         try:
             repaired, errors = repair_pack(
                 self.manifest, self.game_info.data_dir,
-                self.archives, staging, vr, None,   # el diario del disco: es el que esta al dia
+                found, staging, vr, None,   # el diario del disco: es el que esta al dia
                 progress_cb=lambda c, t: self._set_progress(c, t, f"Reparando: {c}/{t}"),
                 unverified=unverified if unverified else None,
             )
@@ -3478,6 +3109,8 @@ class LauncherApp:
             return
         finally:
             shutil.rmtree(str(staging), ignore_errors=True)
+        self._damaged_sources.difference_update(a.source_key for a in repaired)
+        self._damaged_sources.update(a.source_key for a, _ in [*errors, *vr.errors])
         self._reset_progress()
         self.root.after(0, self._refresh_status)
         if errors:
@@ -3497,33 +3130,37 @@ class LauncherApp:
     # -- Pack: revertir --
 
     def _cmd_uninstall_mods(self) -> None:
-        """Elimina todos los mods graficos instalados."""
-        if not self._check_ready():
+        if not self._check_ready() or self._job:
             return
+        # El diario es compartido con los cuerpos. Mantener sus rutas y la
+        # piel de la que depende TNG, incluso al retirar las capas temporalmente.
+        base = self._keep_bodies(self.manifest, quick=True)
+        face = next((a.nexus_mod_id for a in base.assets
+                     if a.data_path.lower() == self._MEN_NEEDS), None)
+        keep_face = self._men_state() != "no"
+        paths = {a.data_path.lower() for a in base.assets
+                 if not keep_face or a.nexus_mod_id != face}
         journal = Journal.load(self.game_info.game_dir)
-        if not journal or not journal.entries:
-            messagebox.showinfo("Desinstalar", "No hay mods instalados.")
+        if not journal or not any(e.data_path.lower() in paths for e in journal.entries):
+            messagebox.showinfo("Desinstalar", "No hay mods gráficos que quitar.", parent=self.root)
             return
-        ok = messagebox.askyesno(
-            "Desinstalar mods graficos",
-            f"Se quitarán {len({e.data_path for e in journal.entries})} archivos de los mods gráficos.\n"
-            "Se devolverán los que tuvieras antes de instalarlos.\n\n"
-            "¿Continuar?",
-            parent=self.root,
-        )
-        if not ok:
+        if not messagebox.askyesno(
+            "Desinstalar mods gráficos",
+            "Se quitarán los mods gráficos del launcher y se recuperarán los archivos anteriores. "
+            "Se conservarán los cuerpos, sus opciones y las texturas que necesita TNG.\n\n"
+            "¿Continuar?", parent=self.root,
+        ):
             return
-        self._run_job("desinstalar mods", self._layered, False, self._do_uninstall_mods)
+        self._run_job("desinstalar mods", self._with_layers, self._do_uninstall_mods, paths)
 
-    def _do_uninstall_mods(self) -> None:
-        """Quita lo que puso el launcher y devuelve los archivos que habia antes."""
+    def _do_uninstall_mods(self, paths: set[str]) -> None:
         try:
-            # Se lee aqui: mientras se confirmaba pudo terminar otra instalacion
             journal = Journal.load(self.game_info.game_dir)
             if not journal:
                 return
+            graphics = [e for e in journal.entries if e.data_path.lower() in paths]
             result = revert_pack(
-                self.game_info.data_dir, journal,
+                self.game_info.data_dir, replace(journal, entries=graphics),
                 progress_cb=lambda c, t: self._set_progress(
                     c, t, f"Quitando archivos… {c} de {t}", phase="Desinstalando mods gráficos",
                     count=f"{c * 100 // max(t, 1)}%"),
@@ -3544,16 +3181,14 @@ class LauncherApp:
             p for p, why in result.skipped if why != "ya no existe"}
         log.info(f"UNINSTALL: quitados={len(result.removed)} restaurados={len(result.restored)} "
                  f"pendientes={len(pending)} errores={result.errors[:5]}")
-        if pending:
-            journal.entries = [e for e in journal.entries if e.data_path in pending]
+        journal.entries = [e for e in journal.entries
+                           if e.data_path.lower() not in paths or e.data_path in pending]
+        if journal.entries:
             journal.save()
+            self.journal = journal
         else:
             journal.clear()
-        shutil.rmtree(bodies.CACHE_DIR, ignore_errors=True)
-        shutil.rmtree(men.CACHE_DIR, ignore_errors=True)
-        shutil.rmtree(obody.CACHE_DIR, ignore_errors=True)
-        bodies.forget_style(self.game_info.data_dir)
-        self.journal = None
+            self.journal = None
         text = f"Quitados {len(result.removed)} archivos."
         if result.restored:
             text += f"\nDevueltos {len(result.restored)} archivos que tenías antes."
@@ -3569,7 +3204,7 @@ class LauncherApp:
             return
         journal = Journal.load(self.game_info.game_dir)
         if not journal:
-            messagebox.showinfo("Revertir", "No hay instalacion registrada.")
+            messagebox.showinfo("Revertir", "No hay instalación registrada.")
             return
         ok = messagebox.askyesno(
             "Confirmar",
@@ -3636,7 +3271,7 @@ class LauncherApp:
 
         tk.Label(
             banner,
-            text=f"Nueva version v{version} disponible",
+            text=f"Nueva versión v{version} disponible",
             font=(F_UI, 10, "bold"), fg=PAL["bg"], bg=PAL["accent"],
         ).pack(side="left", padx=(4, 12))
 
@@ -3726,6 +3361,7 @@ class LauncherApp:
 
     def _update_failed(self, error: str) -> None:
         self._job = None
+        self._refresh_status()
         if hasattr(self, "_update_btn"):
             self._update_btn.configure(state="normal", text="  REINTENTAR  ")
         messagebox.showerror(
@@ -3790,8 +3426,7 @@ class LauncherApp:
 
         def done(error: str | None, changed: int, missing: bool) -> None:
             self._job = None
-            if changed:
-                self._refresh_status()
+            self._refresh_status()
             if missing and not may_install:
                 if then is None:
                     self._toast("Falta Together But Better. Pulsa JUGAR para ver qué hacer.", 12000)
@@ -3870,11 +3505,7 @@ class LauncherApp:
 
     def _show_tbb_status(self, installed: bool) -> None:
         if installed:
-            self._status_label(
-                self.status_frame, "✔",
-                "Together But Better: scripts listos",
-                PAL["success"],
-            )
+            self._build_status_display()
 
     def _cmd_tbb_install(self) -> None:
         """Un solo boton: descarga + instala todo automaticamente."""
@@ -3903,7 +3534,7 @@ class LauncherApp:
 
     TBB_DRIVE_ID = "1xBViK324YEEuKmOYisArU-Hp3YTLXdh2"
 
-    def _do_tbb_install(self) -> None:
+    def _do_tbb_install(self, *, automatic: bool = False) -> None:
         """Descarga el paquete de Drive e instala todo en Skyrim."""
         game_dir = self.game_info.game_dir
         data_dir = self.game_info.data_dir
@@ -3913,6 +3544,8 @@ class LauncherApp:
             work.mkdir(parents=True)
 
             def step(c: int, t: int, text: str) -> None:
+                if c >= 55:
+                    self._require_closed()
                 self._set_progress(c, t, text, phase="Instalando Together", count=f"{c}%")
 
             def downloaded(done: int, total: int) -> None:
@@ -3923,6 +3556,7 @@ class LauncherApp:
             step(0, 100, "Conectando con Google Drive…")
             package = work / "paquete.zip"
             drive.download(self.TBB_DRIVE_ID, package, downloaded)
+            self._require_closed()
             installed, errors = install_package(package, work, game_dir, data_dir, step)
 
             # El paquete de Drive puede traer un But Better mas viejo que el del server
@@ -3936,16 +3570,18 @@ class LauncherApp:
                 errors.append(f"Versión de But Better: {e}")
 
             # -- Fase 3: Resultado --
-            self._set_progress(100, 100, "Instalacion completada")
+            self._set_progress(100, 100, "Instalación completada")
+            if automatic and errors:
+                raise RuntimeError("Together ha quedado incompleto:\n" + "\n".join(errors))
             if errors:
                 err_msg = "\n".join(f"  · {e}" for e in errors)
                 self.root.after(0, lambda: messagebox.showwarning(
-                    "Instalacion parcial",
+                    "Instalación parcial",
                     f"Instalado: {', '.join(installed)}\n\n"
                     f"Errores:\n{err_msg}",
                     parent=self.root,
                 ))
-            else:
+            elif not automatic:
                 ok_msg = "\n".join(f"  ✔ {c}" for c in installed)
                 self.root.after(0, lambda: messagebox.showinfo(
                     "Together instalado",
@@ -3965,6 +3601,8 @@ class LauncherApp:
 
         except Exception as e:
             log.error(f"TBB install: {e}")
+            if automatic:
+                raise
             msg = str(e)
             self.root.after(0, lambda: messagebox.showerror(
                 "Error",
@@ -3976,9 +3614,10 @@ class LauncherApp:
         finally:
             shutil.rmtree(work, ignore_errors=True)
             self._reset_progress()
-            self.root.after(0, lambda: self.btn_tbb_install.configure(
-                state="normal", text="  INSTALAR / ACTUALIZAR TOGETHER  ",
-            ))
+            if not automatic:
+                self.root.after(0, lambda: self.btn_tbb_install.configure(
+                    state="normal", text="  INSTALAR / ACTUALIZAR TOGETHER  ",
+                ))
 
     def run(self) -> None:
         self._check_update()
