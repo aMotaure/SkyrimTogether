@@ -355,9 +355,9 @@ CATALOG: dict[int, ModInfo] = {
         "Interfaz y señales",
     ),
     4423: ModInfo(
-        "Static Mesh Improvement Mod",
-        "Mejora modelos 3D de objetos estáticos: cuerdas, cadenas, cestas.",
-        "Objetos y muebles",
+        "Realistic Aspen Trees",
+        "Álamos más realistas: troncos, ramas y hojas de los bosques de otoño.",
+        "Vegetacion",
     ),
 
     # === Cuerpos ===
